@@ -24,7 +24,10 @@ from sia.evaluation.baseline import (doc_kind_of, format_summary, gold_chunk_ids
                                      unsupported_numbers)
 from sia.evaluation.dataset import load_questions                     # noqa: E402
 from sia.llm.ollama_client import OllamaClient                        # noqa: E402
-from sia.retrieval.vector_retriever import IndexNotReadyError, VectorRetriever  # noqa: E402
+from sia.config import RETRIEVAL_MODES, validate_min_score             # noqa: E402
+from sia.retrieval.factory import build_retrieval                     # noqa: E402
+from sia.retrieval.reranker import RerankerUnavailableError           # noqa: E402
+from sia.retrieval.vector_retriever import IndexNotReadyError         # noqa: E402
 from sia.runtime import apply_offline_mode, quiet_noisy_loggers       # noqa: E402
 
 
@@ -51,6 +54,8 @@ def main() -> int:
     ap.add_argument("--min-score", type=float, default=None, help="override retrieval.min_score")
     ap.add_argument("--name", default="baseline_eval",
                     help="result file prefix (use another name to keep a previous run, e.g. baseline_eval_v2)")
+    ap.add_argument("--retrieval-mode", choices=RETRIEVAL_MODES, default=None,
+                    help="retriever feeding the pipeline (default: retrieval.mode). Use a NEW --name per mode.")
     ap.add_argument("--prompt-version", type=int, choices=(1, 2), default=None,
                     help="override answering.prompt_version")
     ap.add_argument("--report-only", action="store_true")
@@ -77,11 +82,17 @@ def main() -> int:
     logging.basicConfig(level=logging.WARNING)
     quiet_noisy_loggers()
     try:
-        retriever = VectorRetriever.from_index(args.index_dir or s.paths.vector_db_dir, s)
-    except IndexNotReadyError as exc:
+        stack = build_retrieval(s, args.index_dir or s.paths.vector_db_dir, args.retrieval_mode)
+        stack.warmup()
+    except (IndexNotReadyError, RerankerUnavailableError, ValueError) as exc:
         print(f"ERROR: {exc}")
         return 2
-    retriever.warmup()
+    retriever, chunks_by_id = stack.retriever, stack.chunks_by_id
+    earlier = {r.get("retrieval_mode", "vector") for r in done.values()}
+    if earlier and earlier != {stack.mode}:       # rows written before 5d have no mode: they were vector
+        print(f"ERROR: {jsonl.name} already holds results from retrieval mode {sorted(earlier)}, "
+              f"but this run uses '{stack.mode}'. Use another --name.")
+        return 2
     llm = OllamaClient.from_settings(s)
     problem = llm.check()
     if problem:
@@ -89,11 +100,16 @@ def main() -> int:
         return 3
     pipeline = RAGPipeline.from_settings(retriever, llm, s)
     if args.min_score is not None:
+        try:
+            validate_min_score(stack.mode, args.min_score)
+        except ValueError as exc:
+            print(f"ERROR: {exc}")
+            return 2
         pipeline.min_score = args.min_score
     if args.prompt_version is not None:
         pipeline.prompt_version = args.prompt_version
     print(f"Selected {len(selected)} questions (seed {args.seed}); {len(done)} already done; "
-          f"gate min_score={pipeline.min_score}; "
+          f"retrieval mode={stack.mode}; gate min_score={pipeline.min_score}; "
           f"prompt v{pipeline.prompt_version}; max_retries={pipeline.max_retries}; results -> {jsonl.name}")
 
     todo = [q for q in selected if q["id"] not in done]
@@ -102,15 +118,16 @@ def main() -> int:
         for i, q in enumerate(todo, start=1):
             res = pipeline.ask(q["question"])
             retrieved = retriever.retrieve(q["question"])             # same call the pipeline made
-            gold = gold_chunk_ids(q, retriever.chunks_by_id)
+            gold = gold_chunk_ids(q, chunks_by_id)
             cited_ids = {src.chunk_id for src in res.sources}
             shown_ids = cited_ids | {o.chunk_id for o in res.others} | {c.chunk_id for c in res.closest}
-            cited_text = [retriever.chunks_by_id[c].text for c in cited_ids]
+            cited_text = [chunks_by_id[c].text for c in cited_ids]
             row = {
                 "id": q["id"], "answerable": bool(q.get("answerable")),
                 "category": q.get("category"), "kind": doc_kind_of(q.get("doc")),
                 "question": q["question"], "gold_answer": q.get("answer"),
                 "gold_doc": q.get("doc"), "gold_page": q.get("evidence_page"),
+                "retrieval_mode": stack.mode,
                 "status": res.status, "answer": res.answer, "reason": res.reason,
                 "warnings": res.warnings, "prompt_version": pipeline.prompt_version,
                 "retries": res.timings.get("retries", 0),

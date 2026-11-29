@@ -52,3 +52,36 @@ def test_answering_prompt_version_and_retries():
         except ValueError:
             continue
         raise AssertionError(f"accepted {extra}")
+
+
+def test_retrieval_mode_defaults_and_overrides():
+    s = _load()
+    r = s.retrieval
+    assert (r.mode, r.hybrid_depth, r.rrf_k, r.rerank_candidates, r.rerank_input) == ("vector", 50, 60, 20, "text")
+    s = _load("retrieval: {mode: hybrid_rerank, hybrid_depth: 30, rrf_k: 40, rerank_candidates: 10, "
+              "rerank_input: title_section_text}\n")
+    r = s.retrieval
+    assert (r.mode, r.hybrid_depth, r.rrf_k, r.rerank_candidates, r.rerank_input) == \
+        ("hybrid_rerank", 30, 40, 10, "title_section_text")
+
+
+def test_retrieval_mode_validation():
+    for extra in ("retrieval: {mode: semantic}\n", "retrieval: {hybrid_depth: 0}\n", "retrieval: {rrf_k: 0}\n",
+                  "retrieval: {rerank_candidates: 0}\n", "retrieval: {rerank_input: title}\n"):
+        try:
+            _load(extra)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {extra}")
+
+
+def test_min_score_unit_depends_on_the_mode():
+    assert _load("retrieval: {mode: hybrid_rerank, min_score: -3.5}\n").retrieval.min_score == -3.5
+    assert _load("retrieval: {mode: vector, min_score: 0.55}\n").retrieval.min_score == 0.55
+    for extra in ("retrieval: {mode: hybrid, min_score: 0.55}\n", "retrieval: {mode: bm25, min_score: 1.0}\n",
+                  "retrieval: {mode: vector, min_score: -3.5}\n"):
+        try:
+            _load(extra)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {extra}")

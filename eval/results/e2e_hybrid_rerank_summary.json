@@ -1,0 +1,57 @@
+{
+  "n": 80,
+  "n_unanswerable": 40,
+  "n_answerable": 40,
+  "unanswerable": {
+    "status": {
+      "insufficient_evidence": 40
+    },
+    "by_category": {
+      "near_miss": {
+        "n": 20,
+        "status": {
+          "insufficient_evidence": 20
+        }
+      },
+      "out_of_scope": {
+        "n": 20,
+        "status": {
+          "insufficient_evidence": 20
+        }
+      }
+    },
+    "answered_with_unsupported_numbers": 0,
+    "without_text": 0,
+    "answered_with_text": 0
+  },
+  "answerable": {
+    "status": {
+      "answered": 23,
+      "insufficient_evidence": 13,
+      "error": 1,
+      "no_answer": 2,
+      "unverified": 1
+    },
+    "gold_in_prompt": 33,
+    "answered": 23,
+    "cited_gold": 13,
+    "answered_with_unsupported_numbers": 4,
+    "without_text": 2,
+    "answered_with_text": 23,
+    "cited_gold_with_text": 13
+  },
+  "retries": 26,
+  "retried_status": {
+    "insufficient_evidence": 14,
+    "answered": 9,
+    "no_answer": 2,
+    "unverified": 1
+  },
+  "latency": {
+    "mean_s": 41.2,
+    "p50_s": 31.1,
+    "p90_s": 36.6,
+    "llm_calls": 79,
+    "prompt_tok_per_s": 314.7
+  }
+}

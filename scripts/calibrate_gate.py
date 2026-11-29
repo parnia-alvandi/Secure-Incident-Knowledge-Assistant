@@ -5,6 +5,7 @@ threshold that keeps a target share of answerable questions, and validates it on
 
   python scripts/calibrate_gate.py
   python scripts/calibrate_gate.py --retention 0.95
+  python scripts/calibrate_gate.py --mode hybrid_rerank     # cross-encoder score as the evidence signal
 """
 from __future__ import annotations
 
@@ -22,7 +23,9 @@ from sia.config import load_settings                                   # noqa: E
 from sia.evaluation.dataset import load_questions                      # noqa: E402
 from sia.evaluation.gate import (auc, blocked, percentile, retained, score_questions,  # noqa: E402
                                  split_half, threshold_for_retention)
-from sia.retrieval.vector_retriever import IndexNotReadyError, VectorRetriever          # noqa: E402
+from sia.retrieval.factory import build_retrieval                                        # noqa: E402
+from sia.retrieval.reranker import RerankerUnavailableError                              # noqa: E402
+from sia.retrieval.vector_retriever import IndexNotReadyError                            # noqa: E402
 from sia.runtime import apply_offline_mode, quiet_noisy_loggers                         # noqa: E402
 
 FEATURES = ("top1", "mean3", "margin")
@@ -38,7 +41,10 @@ def main() -> int:
                     help="share of answerable questions the gate must let through")
     ap.add_argument("--splits", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", type=Path, default=ROOT / "eval" / "results" / "gate_calibration.json")
+    ap.add_argument("--mode", choices=("vector", "hybrid_rerank"), default="vector",
+                    help="which retriever's best-result score is calibrated (bm25 / hybrid scores cannot be)")
+    ap.add_argument("--out", type=Path, default=None,
+                    help="default: eval/results/gate_calibration.json (vector) or gate_calibration_<mode>.json")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -48,11 +54,16 @@ def main() -> int:
     logging.basicConfig(level=logging.WARNING)
     quiet_noisy_loggers()
     try:
-        retriever = VectorRetriever.from_index(args.index_dir or s.paths.vector_db_dir, s)
-    except IndexNotReadyError as exc:
+        stack = build_retrieval(s, args.index_dir or s.paths.vector_db_dir, args.mode)
+        stack.warmup()
+    except (IndexNotReadyError, RerankerUnavailableError, ValueError) as exc:
         print(f"ERROR: {exc}")
         return 2
-    retriever.warmup()
+    retriever = stack.retriever
+    if args.out is None:
+        name = "gate_calibration.json" if args.mode == "vector" else f"gate_calibration_{args.mode}.json"
+        args.out = ROOT / "eval" / "results" / name
+    print(f"Retrieval mode: {stack.mode}; the calibrated signal is the best result's {stack.score_unit}.")
 
     qs = [q for q in load_questions(args.questions_dir) if q.get("lang") == "en"]
     ans = score_questions(retriever, [q for q in qs if q.get("answerable")])

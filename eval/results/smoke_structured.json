@@ -1,0 +1,43 @@
+{
+  "model": "qwen2.5:3b-instruct",
+  "checks": {
+    "A": {
+      "pass": true,
+      "detail": "ok",
+      "raw": "{\n  \"verdict\": \"answer\",\n  \"answer\": \"Administrators should not trust file timestamps on a suspicious system, because attackers may alter them (timestomping).\",\n  \"sources\": [1]\n}",
+      "seconds": 7.71
+    },
+    "B": {
+      "pass": true
+    },
+    "C": {
+      "pass": true,
+      "done_reason": "length",
+      "json_valid": false,
+      "raw": "{\n  \"verdict\": \"answer\",\n  \"answer"
+    },
+    "D": {
+      "pass": true,
+      "raised": "ReadTimeout",
+      "seconds": 2.02
+    }
+  },
+  "info": [
+    {
+      "case": "answerable",
+      "verdict": "answer",
+      "valid": true,
+      "raw": "{\n  \"verdict\": \"answer\",\n  \"answer\": \"Administrators should not trust file timestamps on a suspicious system, because attackers may alter them (timestomping).\",\n  \"sources\": [\n    1\n  ]\n}",
+      "seconds": 3.55
+    },
+    {
+      "case": "unanswerable",
+      "verdict": "insufficient_evidence",
+      "valid": true,
+      "raw": "{\"verdict\":\"insufficient_evidence\",\"answer\":\"\",\"sources\":[]}",
+      "seconds": 1.39
+    }
+  ],
+  "ollama_package": "0.6.3",
+  "ollama_server": "0.40.16"
+}

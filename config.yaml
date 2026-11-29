@@ -42,8 +42,15 @@ index:
 
 retrieval:
   top_k: 5                    # chunks passed to the LLM (about 1,300 tokens of context)
-  min_score: null             # evidence gate; set after calibration (phase 4c)
+  min_score: null             # evidence gate on the best result's score; null = off. Unit depends on mode:
+                              # vector = cosine; hybrid_rerank = cross-encoder score (calibrate it);
+                              # bm25 / hybrid = must stay null
   use_query_instruction: true # BGE query prefix (smoke test: no measurable difference)
+  mode: hybrid_rerank                # vector | bm25 | hybrid | hybrid_rerank  (phase 5; vector = baseline)
+  hybrid_depth: 50            # candidates per retriever before RRF fusion
+  rrf_k: 60                   # RRF constant (Cormack et al. 2009)
+  rerank_candidates: 20       # hybrid results re-scored by the cross-encoder (models.reranker)
+  rerank_input: text          # text | title_section_text
 
 answering:
   excerpt_chars: 350          # length of the excerpt shown with each source

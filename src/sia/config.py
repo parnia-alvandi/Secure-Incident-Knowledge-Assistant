@@ -72,13 +72,38 @@ class IndexSettings:
     collection_name: str = "sia_chunks"
 
 
+RETRIEVAL_MODES = ("vector", "bm25", "hybrid", "hybrid_rerank")
+RERANK_INPUTS = ("text", "title_section_text")
+
+
+def validate_min_score(mode: str, value: float | None) -> None:
+    """The gate compares `min_score` with the best result's score, whose unit depends on the mode:
+    vector = cosine (-1..1), hybrid_rerank = cross-encoder score (any real number, calibrate it),
+    bm25 / hybrid = BM25 or RRF scores, which are not comparable between questions: no gate."""
+    if value is None:
+        return
+    if mode in ("bm25", "hybrid"):
+        raise ValueError(f"retrieval.min_score must be null in mode '{mode}': its scores "
+                         f"(BM25 / RRF) cannot be used as an evidence threshold")
+    if mode == "vector" and not -1.0 <= value <= 1.0:
+        raise ValueError("retrieval.min_score must be None or between -1 and 1 in mode 'vector'")
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError("retrieval.min_score must be a finite number")
+
+
 @dataclass(frozen=True)
 class RetrievalSettings:
     top_k: int = 5
-    # Insufficient-evidence gate: if the best cosine score is below this value the
-    # LLM is not called. None = gate disabled (until calibrated in phase 4c).
+    # Insufficient-evidence gate: if the best result's score is below this value the LLM is not
+    # called. None = gate disabled. The unit depends on `mode` (see validate_min_score).
     min_score: float | None = None
     use_query_instruction: bool = True
+    # Phase 5: which retriever feeds the pipeline (default stays the baseline vector search).
+    mode: str = "vector"            # vector | bm25 | hybrid | hybrid_rerank
+    hybrid_depth: int = 50          # candidates taken from EACH retriever before RRF
+    rrf_k: int = 60                 # RRF constant
+    rerank_candidates: int = 20     # hybrid results re-scored by the cross-encoder
+    rerank_input: str = "text"      # text | title_section_text
 
 
 @dataclass(frozen=True)
@@ -149,8 +174,13 @@ def load_settings(config_path: Path | str | None = None) -> Settings:
     answering = AnsweringSettings(**_section(raw, "answering", AnsweringSettings))
     if retrieval.top_k < 1:
         raise ValueError("retrieval.top_k must be >= 1")
-    if retrieval.min_score is not None and not -1.0 <= retrieval.min_score <= 1.0:
-        raise ValueError("retrieval.min_score must be None or between -1 and 1")
+    if retrieval.mode not in RETRIEVAL_MODES:
+        raise ValueError(f"retrieval.mode must be one of {RETRIEVAL_MODES}")
+    if retrieval.hybrid_depth < 1 or retrieval.rrf_k < 1 or retrieval.rerank_candidates < 1:
+        raise ValueError("retrieval.hybrid_depth, rrf_k and rerank_candidates must be >= 1")
+    if retrieval.rerank_input not in RERANK_INPUTS:
+        raise ValueError(f"retrieval.rerank_input must be one of {RERANK_INPUTS}")
+    validate_min_score(retrieval.mode, retrieval.min_score)
     if answering.excerpt_chars < 50:
         raise ValueError("answering.excerpt_chars must be >= 50")
     if answering.prompt_version not in (1, 2):

@@ -23,13 +23,21 @@ from sia.answering.pipeline import (STATUS_ANSWERED, STATUS_ERROR, STATUS_INSUFF
                                     STATUS_UNVERIFIED, AnswerResult, RAGPipeline)
 from sia.config import load_settings                                                     # noqa: E402
 from sia.llm.ollama_client import OllamaClient                                           # noqa: E402
-from sia.retrieval.vector_retriever import (IndexNotReadyError, RetrievedChunk,          # noqa: E402
-                                            VectorRetriever)
+from sia.config import RETRIEVAL_MODES                                                   # noqa: E402
+from sia.retrieval.factory import build_retrieval                                        # noqa: E402
+from sia.retrieval.reranker import RerankerUnavailableError                              # noqa: E402
+from sia.retrieval.vector_retriever import IndexNotReadyError, RetrievedChunk            # noqa: E402
 from sia.runtime import apply_offline_mode, quiet_noisy_loggers                          # noqa: E402
 
 STATUS_LABEL = {STATUS_ANSWERED: "ANSWERED", STATUS_INSUFFICIENT: "INSUFFICIENT EVIDENCE",
                 STATUS_UNVERIFIED: "UNVERIFIED (no valid citation)", STATUS_ERROR: "ERROR",
                 "no_answer": "NO ANSWER (the model returned no text)"}
+
+
+def origin(r: RetrievedChunk) -> dict:
+    """Where each stage ranked a result (only the stages that exist in the active mode)."""
+    keys = {"vector_rank": "vector", "bm25_rank": "bm25", "hybrid_rank": "hybrid"}
+    return {label: getattr(r, attr) for attr, label in keys.items() if getattr(r, attr, None) is not None}
 
 
 def format_results(results: list[RetrievedChunk], excerpt_chars: int) -> str:
@@ -38,7 +46,9 @@ def format_results(results: list[RetrievedChunk], excerpt_chars: int) -> str:
         c = r.chunk
         text = " ".join(c.text.split())
         excerpt = text if len(text) <= excerpt_chars else text[:excerpt_chars].rstrip() + " ..."
-        lines.append(f"[{r.rank}] score={r.score:.3f}  {c.title}\n"
+        found = origin(r)
+        where = ("  [" + ", ".join(f"{k} #{v}" for k, v in found.items()) + "]") if found else ""
+        lines.append(f"[{r.rank}] score={r.score:.3f}{where}  {c.title}\n"
                      f"    {c.filename} | {c.location()}  (chunk {c.chunk_id})\n"
                      f"    \"{excerpt}\"")
     return "\n".join(lines)
@@ -89,6 +99,8 @@ def main() -> int:
     ap.add_argument("--index-dir", type=Path, default=None)
     ap.add_argument("--question", "-q", default=None)
     ap.add_argument("--k", type=int, default=None, help="passages to retrieve (default: retrieval.top_k)")
+    ap.add_argument("--mode", choices=RETRIEVAL_MODES, default=None,
+                    help="retrieval mode (default: retrieval.mode from config.yaml)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--no-llm", action="store_true", help="retrieval only; Ollama is not used")
     args = ap.parse_args()
@@ -100,15 +112,16 @@ def main() -> int:
     logging.basicConfig(level=logging.WARNING)
     quiet_noisy_loggers()
     try:
-        retriever = VectorRetriever.from_index(args.index_dir or s.paths.vector_db_dir, s)
-    except IndexNotReadyError as exc:
+        stack = build_retrieval(s, args.index_dir or s.paths.vector_db_dir, args.mode)
+        if args.k:
+            stack.set_top_k(args.k)
+        load_s = stack.warmup()
+    except (IndexNotReadyError, RerankerUnavailableError, ValueError) as exc:
         print(f"ERROR: {exc}")
         return 2
-    if args.k:
-        retriever.top_k = args.k
-    load_s = retriever.warmup()
+    retriever = stack.retriever
     if not args.json:
-        print(f"(embedding model ready in {load_s:.1f}s)")
+        print(f"(retrieval mode: {stack.mode}; score = {stack.score_unit}; models ready in {load_s:.1f}s)")
 
     pipeline = None
     if not args.no_llm:
@@ -126,7 +139,8 @@ def main() -> int:
             dt = time.perf_counter() - t0
             if args.json:
                 print(json.dumps({"question": question, "retrieval_seconds": round(dt, 3),
-                                  "results": [{"rank": r.rank, "score": round(r.score, 4),
+                                  "mode": stack.mode, "score_unit": stack.score_unit,
+                                  "results": [{"rank": r.rank, "score": round(r.score, 4), **origin(r),
                                                "chunk_id": r.chunk.chunk_id, "title": r.chunk.title,
                                                "filename": r.chunk.filename,
                                                "location": r.chunk.location(), "text": r.chunk.text}

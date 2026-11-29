@@ -3,7 +3,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 logs/
-vector_db/
 .env
 .idea/
 .vscode/
@@ -11,3 +10,4 @@ vector_db/
 data/docs/*.pdf
 data/chroma/
 benchmark_out.txt
+vector_db*/
