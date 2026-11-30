@@ -161,7 +161,8 @@ def format_summary(s: dict) -> str:
     lines.append(f"ANSWERABLE: answered {_pct(st.get('answered', 0), n_a)}; "
                  f"wrongly refused {_pct(st.get('insufficient_evidence', 0), n_a)}; "
                  f"unverified {_pct(st.get('unverified', 0), n_a)}; "
-                 f"no_answer {_pct(st.get('no_answer', 0), n_a)}; errors {st.get('error', 0)}")
+                 f"no_answer {_pct(st.get('no_answer', 0), n_a)}; errors {st.get('error', 0)}; "
+                 f"json parse errors {st.get('parse_error', 0)}")
     lines.append(f"   replies without answer text (citation markers only / no_answer): {_pct(a['without_text'], n_a)}")
     lines.append(f"   answered WITH real answer text: {_pct(a['answered_with_text'], n_a)}")
     lines.append(f"   gold passage in the prompt (retrieval top-k): {_pct(a['gold_in_prompt'], n_a)}")

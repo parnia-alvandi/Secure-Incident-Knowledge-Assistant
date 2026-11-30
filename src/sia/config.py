@@ -35,7 +35,8 @@ class LLMConfig:
     num_ctx: int
     num_predict: int
     keep_alive: str = "30m"     # how long Ollama keeps the model in RAM after a request
-    timeout_s: float = 300.0    # client timeout for one generation
+    timeout_s: float = 300.0    # upper bound for any single wait on the server
+    max_total_s: float | None = 120.0   # wall-clock budget for all LLM calls of one question (None = off)
 
 
 @dataclass(frozen=True)
@@ -109,7 +110,7 @@ class RetrievalSettings:
 @dataclass(frozen=True)
 class AnsweringSettings:
     excerpt_chars: int = 350
-    prompt_version: int = 1     # 1 = inline [n] citations (safer refusals); 2 = ANSWER:/SOURCES: (rejected, see docs)
+    prompt_version: int = 1     # 1 = inline [n] citations (safer refusals); 2 = ANSWER:/SOURCES: (rejected, see docs); 3 = JSON schema (phase 5e)
     max_retries: int = 1        # repair attempts when the model returns no answer text
 
 
@@ -156,6 +157,8 @@ def load_settings(config_path: Path | str | None = None) -> Settings:
             num_predict=int(raw["llm"]["num_predict"]),
             keep_alive=str(raw["llm"].get("keep_alive", "30m")),
             timeout_s=float(raw["llm"].get("timeout_s", 300.0)),
+            max_total_s=(None if raw["llm"].get("max_total_s", 120.0) is None
+                         else float(raw["llm"].get("max_total_s", 120.0))),
         )
         ing = raw["ingestion"]
         ingestion = IngestionConfig(
@@ -183,8 +186,10 @@ def load_settings(config_path: Path | str | None = None) -> Settings:
     validate_min_score(retrieval.mode, retrieval.min_score)
     if answering.excerpt_chars < 50:
         raise ValueError("answering.excerpt_chars must be >= 50")
-    if answering.prompt_version not in (1, 2):
-        raise ValueError("answering.prompt_version must be 1 or 2")
+    if answering.prompt_version not in (1, 2, 3):
+        raise ValueError("answering.prompt_version must be 1, 2 or 3")
+    if llm.max_total_s is not None and llm.max_total_s <= 0:
+        raise ValueError("llm.max_total_s must be > 0 (or null to switch the budget off)")
     if not 0 <= answering.max_retries <= 3:
         raise ValueError("answering.max_retries must be between 0 and 3")
     if not 0 <= chunking.overlap_tokens < chunking.chunk_tokens:

@@ -7,6 +7,12 @@ Grounding guarantees of this baseline (see the phase 4 design):
 * an answer without a single valid citation is labelled "unverified", not "answered";
 * the LLM is not called at all when the best retrieval score is below the gate threshold;
 * any LLM failure becomes status "error" with a help message, never a made-up answer.
+
+Phase 5e additions:
+* `max_total_s`: one wall-clock budget for ALL LLM calls of a question (first call + repair);
+  each call receives the time that is left, and a repair attempt is skipped when too little is left;
+* prompt version 3: the model answers with a JSON object (Ollama structured output). A reply that
+  is not valid JSON gets its own status "parse_error" (never silently repaired or guessed).
 """
 from __future__ import annotations
 
@@ -19,8 +25,9 @@ from sia.retrieval.vector_retriever import RetrievedChunk
 
 from .excerpts import best_excerpt
 from .parse import CITATION as _CITATION                       # noqa: F401  (re-exported)
-from .parse import has_answer_text, parse_citations, split_structured  # noqa: F401
-from .prompt import SENTINEL, build_prompt, repair_message
+from .parse import (VERDICT_INSUFFICIENT, has_answer_text, parse_citations,  # noqa: F401
+                    parse_structured_json, split_structured)
+from .prompt import RESPONSE_SCHEMA, SENTINEL, build_prompt, repair_message
 
 INSUFFICIENT_TEXT = "Not stated in the document collection (insufficient evidence)."
 
@@ -29,6 +36,9 @@ STATUS_INSUFFICIENT = "insufficient_evidence"
 STATUS_UNVERIFIED = "unverified"
 STATUS_ERROR = "error"
 STATUS_NO_ANSWER = "no_answer"      # the model returned no usable text (only citation markers / empty)
+STATUS_PARSE_ERROR = "parse_error"  # prompt version 3: the reply was not the expected JSON object
+
+MIN_REPAIR_BUDGET_S = 5.0           # a repair attempt needs at least this much of the LLM time budget
 
 
 class _Retriever(Protocol):
@@ -37,7 +47,7 @@ class _Retriever(Protocol):
 
 class _LLM(Protocol):
     def generate(self, system: str, user: str,
-                 on_token: Callable[[str], None] | None = ...) -> LLMResult: ...
+                 on_token: Callable[[str], None] | None = ..., **kwargs) -> LLMResult: ...
 
 
 @dataclass
@@ -73,7 +83,8 @@ class AnswerResult:
 class RAGPipeline:
     def __init__(self, retriever: _Retriever, llm: _LLM, *, num_ctx: int, num_predict: int,
                  min_score: float | None = None, excerpt_chars: int = 350,
-                 closest_n: int = 3, prompt_version: int = 1, max_retries: int = 1) -> None:
+                 closest_n: int = 3, prompt_version: int = 1, max_retries: int = 1,
+                 max_total_s: float | None = None) -> None:
         self.retriever = retriever
         self.llm = llm
         self.num_ctx = num_ctx
@@ -83,6 +94,7 @@ class RAGPipeline:
         self.closest_n = closest_n
         self.prompt_version = prompt_version
         self.max_retries = max_retries
+        self.max_total_s = max_total_s          # None = no budget across the LLM calls of a question
 
     @classmethod
     def from_settings(cls, retriever, llm, settings) -> "RAGPipeline":
@@ -91,7 +103,8 @@ class RAGPipeline:
                    min_score=settings.retrieval.min_score,
                    excerpt_chars=settings.answering.excerpt_chars,
                    prompt_version=settings.answering.prompt_version,
-                   max_retries=settings.answering.max_retries)
+                   max_retries=settings.answering.max_retries,
+                   max_total_s=settings.llm.max_total_s)
 
     # ------------------------------------------------------------------
     def _ref(self, r: RetrievedChunk, focus: str, n: int | None = None) -> SourceRef:
@@ -143,13 +156,35 @@ class RAGPipeline:
         history: list[tuple[str, str]] | None = None
         attempts = 0
         llm_total = 0.0
+        v3 = self.prompt_version == 3
+        llm_started = time.perf_counter()
         while True:
+            remaining: float | None = None
+            if self.max_total_s is not None:
+                remaining = self.max_total_s - (time.perf_counter() - llm_started)
+                if attempts and remaining < MIN_REPAIR_BUDGET_S:
+                    warnings.append(f"no repair attempt: only {max(remaining, 0):.0f} s of the "
+                                    f"{self.max_total_s:.0f} s LLM time budget (llm.max_total_s) were left")
+                    return finish(AnswerResult(
+                        question, STATUS_NO_ANSWER, "", closest=closest(bundle.used), warnings=warnings,
+                        reason="the model returned no answer text and the LLM time budget left no room "
+                               "for a repair attempt", timings={"retries": attempts}))
+            call_kwargs: dict = {}
+            if history:
+                call_kwargs["history"] = history
+            if v3:
+                call_kwargs["response_schema"] = RESPONSE_SCHEMA
+            if remaining is not None:
+                call_kwargs["timeout_s"] = remaining
             try:
-                llm = (self.llm.generate(bundle.system, bundle.user, on_token, history=history)
-                       if history else self.llm.generate(bundle.system, bundle.user, on_token))
+                llm = self.llm.generate(bundle.system, bundle.user, on_token, **call_kwargs)
             except LLMError as exc:
+                error_timings = {"retries": attempts}
+                details = getattr(exc, "details", None)
+                if callable(details):
+                    error_timings.update(details())
                 return finish(AnswerResult(question, STATUS_ERROR, "", reason=str(exc),
-                                           warnings=warnings, timings={"retries": attempts}))
+                                           warnings=warnings, timings=error_timings))
             llm_total += llm.total_s
             timings.update({
                 "llm_total_s": round(llm_total, 2), "llm_load_s": round(llm.load_s, 2),
@@ -163,13 +198,30 @@ class RAGPipeline:
                 warnings.append("the answer was cut off at the generation limit (llm.num_predict)")
 
             text = llm.text
-            if SENTINEL in text.upper():
-                return finish(AnswerResult(
-                    question, STATUS_INSUFFICIENT, INSUFFICIENT_TEXT,
-                    closest=closest(bundle.used), warnings=warnings,
-                    reason="the model found no answer in the retrieved passages"))
-
-            answer_text, source_numbers = split_structured(text)
+            if v3:
+                parsed = parse_structured_json(text)
+                timings["verdict"] = parsed.verdict
+                if not parsed.ok:
+                    warnings.append(f"the model's reply is not the expected JSON ({text!r})")
+                    return finish(AnswerResult(
+                        question, STATUS_PARSE_ERROR, "", closest=closest(bundle.used),
+                        warnings=warnings, reason=f"JSON parse error: {parsed.error}"))
+                if parsed.verdict == VERDICT_INSUFFICIENT:
+                    return finish(AnswerResult(
+                        question, STATUS_INSUFFICIENT, INSUFFICIENT_TEXT,
+                        closest=closest(bundle.used), warnings=warnings,
+                        reason="the model found no answer in the retrieved passages"))
+                answer_text, source_numbers = parsed.answer, list(parsed.sources)
+                if parsed.ignored_sources:
+                    warnings.append(f"ignored {parsed.ignored_sources} non-integer entr"
+                                    f"{'y' if parsed.ignored_sources == 1 else 'ies'} in \"sources\"")
+            else:
+                if SENTINEL in text.upper():
+                    return finish(AnswerResult(
+                        question, STATUS_INSUFFICIENT, INSUFFICIENT_TEXT,
+                        closest=closest(bundle.used), warnings=warnings,
+                        reason="the model found no answer in the retrieved passages"))
+                answer_text, source_numbers = split_structured(text)
             if has_answer_text(answer_text):
                 break
             if attempts < self.max_retries:                    # one repair attempt, then give up

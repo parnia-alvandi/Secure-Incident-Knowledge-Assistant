@@ -16,7 +16,8 @@ llm:
   num_ctx: 4096        # context window requested from Ollama
   num_predict: 300     # max generated tokens (keeps CPU latency bounded)
   keep_alive: 30m      # keep the model loaded between questions
-  timeout_s: 300       # abort a single generation after this many seconds
+  timeout_s: 300       # upper bound for any single wait on the server
+  max_total_s: 120     # wall-clock budget for ALL LLM calls of one question (first call + repair); null = off
 
 ingestion:
   manifest_path: data/manifest.yaml
@@ -54,5 +55,5 @@ retrieval:
 
 answering:
   excerpt_chars: 350          # length of the excerpt shown with each source
-  prompt_version: 1           # 1 = inline [n] citations; 2 = ANSWER:/SOURCES: (answers everything: rejected)
+  prompt_version: 1           # 1 = inline [n] citations; 2 = ANSWER:/SOURCES: (answers everything: rejected); 3 = JSON schema (phase 5e: evaluated and rejected, see docs/phase5e_structured_output.md)
   max_retries: 1              # repair attempts if the model replies with citation markers only

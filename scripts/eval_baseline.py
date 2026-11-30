@@ -56,7 +56,7 @@ def main() -> int:
                     help="result file prefix (use another name to keep a previous run, e.g. baseline_eval_v2)")
     ap.add_argument("--retrieval-mode", choices=RETRIEVAL_MODES, default=None,
                     help="retriever feeding the pipeline (default: retrieval.mode). Use a NEW --name per mode.")
-    ap.add_argument("--prompt-version", type=int, choices=(1, 2), default=None,
+    ap.add_argument("--prompt-version", type=int, choices=(1, 2, 3), default=None,
                     help="override answering.prompt_version")
     ap.add_argument("--report-only", action="store_true")
     args = ap.parse_args()

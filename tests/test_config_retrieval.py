@@ -46,7 +46,8 @@ def test_answering_prompt_version_and_retries():
     assert s.answering.prompt_version == 1 and s.answering.max_retries == 1
     s = _load("answering: {prompt_version: 2, max_retries: 0}\n")
     assert s.answering.prompt_version == 2 and s.answering.max_retries == 0
-    for extra in ("answering: {prompt_version: 3}\n", "answering: {max_retries: 9}\n"):
+    assert _load("answering: {prompt_version: 3}\n").answering.prompt_version == 3     # phase 5e
+    for extra in ("answering: {prompt_version: 4}\n", "answering: {max_retries: 9}\n"):
         try:
             _load(extra)
         except ValueError:

@@ -58,7 +58,7 @@ def test_prompt_v2_still_fits_five_chunks_and_rejects_unknown_versions():
     b = build_prompt("What is containment?", make_results(5, n_tokens=256), 4096, 300, version=2)
     assert len(b.used) == 5 and b.estimated_tokens < 4096 - 300
     try:
-        build_prompt("q", make_results(1), 4096, 300, version=3)
+        build_prompt("q", make_results(1), 4096, 300, version=4)
     except ValueError:
         pass
     else:

@@ -1,7 +1,13 @@
-"""Parsing of the model's raw reply: citations, the ANSWER/SOURCES format, empty-answer detection."""
+"""Parsing of the model's raw reply: citations, the ANSWER/SOURCES format, the JSON reply of
+prompt version 3, empty-answer detection."""
 from __future__ import annotations
 
+import json
 import re
+from dataclasses import dataclass, field
+
+VERDICT_ANSWER = "answer"
+VERDICT_INSUFFICIENT = "insufficient_evidence"
 
 CITATION = re.compile(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]")
 _BRACKET_TOKEN = re.compile(r"\[[^\]\n]{0,8}\]")                 # "[1]", "[11]", "[N1]", "[3, 4]"
@@ -41,3 +47,47 @@ def split_structured(text: str) -> tuple[str, list[int] | None]:
     if m:
         return m.group(1).strip(), None
     return text.strip(), None
+
+
+@dataclass(frozen=True)
+class StructuredReply:
+    """Result of parsing the JSON reply of prompt version 3. `ok` False -> see `error`."""
+    ok: bool
+    verdict: str | None = None
+    answer: str = ""
+    sources: list[int] = field(default_factory=list)
+    error: str | None = None
+    ignored_sources: int = 0        # entries of "sources" that are not integers
+
+
+def parse_structured_json(text: str) -> StructuredReply:
+    """Strictly parse {"verdict": ..., "answer": ..., "sources": [...]}.
+
+    No repair is attempted: a reply that is cut off (num_predict) or malformed is reported as
+    an error, never guessed. Extra keys are tolerated; missing keys and wrong types are not.
+    """
+    try:
+        data = json.loads((text or "").strip())
+    except json.JSONDecodeError as exc:
+        return StructuredReply(False, error=f"invalid JSON ({exc.msg} at position {exc.pos})")
+    if not isinstance(data, dict):
+        return StructuredReply(False, error=f"expected a JSON object, got {type(data).__name__}")
+    missing = [k for k in ("verdict", "answer", "sources") if k not in data]
+    if missing:
+        return StructuredReply(False, error=f"missing key(s): {', '.join(missing)}")
+    verdict, answer, sources = data["verdict"], data["answer"], data["sources"]
+    if verdict not in (VERDICT_ANSWER, VERDICT_INSUFFICIENT):
+        return StructuredReply(False, error=f"unknown verdict {verdict!r}")
+    if not isinstance(answer, str):
+        return StructuredReply(False, error="\"answer\" is not a string")
+    if not isinstance(sources, list):
+        return StructuredReply(False, error="\"sources\" is not a list")
+    numbers: list[int] = []
+    ignored = 0
+    for item in sources:
+        if isinstance(item, int) and not isinstance(item, bool):
+            if item not in numbers:
+                numbers.append(item)
+        else:
+            ignored += 1
+    return StructuredReply(True, verdict, answer.strip(), numbers, None, ignored)

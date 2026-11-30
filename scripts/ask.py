@@ -31,7 +31,8 @@ from sia.runtime import apply_offline_mode, quiet_noisy_loggers                 
 
 STATUS_LABEL = {STATUS_ANSWERED: "ANSWERED", STATUS_INSUFFICIENT: "INSUFFICIENT EVIDENCE",
                 STATUS_UNVERIFIED: "UNVERIFIED (no valid citation)", STATUS_ERROR: "ERROR",
-                "no_answer": "NO ANSWER (the model returned no text)"}
+                "no_answer": "NO ANSWER (the model returned no text)",
+                "parse_error": "PARSE ERROR (the model's JSON reply could not be read)"}
 
 
 def origin(r: RetrievedChunk) -> dict:
