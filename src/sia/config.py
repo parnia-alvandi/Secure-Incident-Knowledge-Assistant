@@ -114,6 +114,26 @@ class AnsweringSettings:
     max_retries: int = 1        # repair attempts when the model returns no answer text
 
 
+SCHEMA_FORMS = ("anyof", "flat")        # shape of the agent's action schema (see agent/prompt.py)
+# Bounds that must stay equal to agent.tools.ToolLimits.max_k and agent.memory.MAX_TURNS_LIMIT
+# (this module cannot import the agent package; tests/test_config_agent.py checks the equality).
+AGENT_MAX_SEARCH_K = 8
+AGENT_MAX_HISTORY_TURNS = 10
+
+
+@dataclass(frozen=True)
+class AgentSettings:
+    """Bounded ReAct agent (phase 6). Every limit here is a hard bound, not a hint."""
+    max_steps: int = 3                  # model-decided steps per question (the forced first search is free)
+    max_total_s: float | None = 60.0    # wall-clock budget of the decision phase (None = off)
+    decision_tokens: int = 120          # num_predict of the decision calls (the answer call keeps llm.num_predict)
+    history_turns: int = 3              # turns of session memory
+    search_k: int = 5                   # default k of the search_documents tool
+    snippet_chars: int = 220            # snippet per hit shown to the model
+    read_chars: int = 800               # cap per chunk shown by read_chunk
+    schema_form: str = "anyof"          # anyof | flat
+
+
 @dataclass(frozen=True)
 class Settings:
     paths: PathsConfig
@@ -127,6 +147,7 @@ class Settings:
     index: IndexSettings = field(default_factory=IndexSettings)
     retrieval: RetrievalSettings = field(default_factory=RetrievalSettings)
     answering: AnsweringSettings = field(default_factory=AnsweringSettings)
+    agent: AgentSettings = field(default_factory=AgentSettings)
 
 
 def load_settings(config_path: Path | str | None = None) -> Settings:
@@ -175,6 +196,7 @@ def load_settings(config_path: Path | str | None = None) -> Settings:
     index = IndexSettings(**_section(raw, "index", IndexSettings))
     retrieval = RetrievalSettings(**_section(raw, "retrieval", RetrievalSettings))
     answering = AnsweringSettings(**_section(raw, "answering", AnsweringSettings))
+    agent = AgentSettings(**_section(raw, "agent", AgentSettings))
     if retrieval.top_k < 1:
         raise ValueError("retrieval.top_k must be >= 1")
     if retrieval.mode not in RETRIEVAL_MODES:
@@ -196,10 +218,36 @@ def load_settings(config_path: Path | str | None = None) -> Settings:
         raise ValueError("chunking.overlap_tokens must be >= 0 and < chunking.chunk_tokens")
     if chunking.chunk_tokens <= 0 or chunking.min_tokens < 0:
         raise ValueError("chunking.chunk_tokens must be > 0 and chunking.min_tokens >= 0")
+    validate_agent(agent)
 
     return Settings(paths=paths, models=models, llm=llm, ingestion=ingestion,
                     logging=logging_cfg, chunking=chunking, embedding=embedding, index=index,
-                    retrieval=retrieval, answering=answering)
+                    retrieval=retrieval, answering=answering, agent=agent)
+
+
+def validate_agent(agent: AgentSettings) -> None:
+    ints = {"max_steps": agent.max_steps, "decision_tokens": agent.decision_tokens,
+            "history_turns": agent.history_turns, "search_k": agent.search_k,
+            "snippet_chars": agent.snippet_chars, "read_chars": agent.read_chars}
+    for name, value in ints.items():
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"agent.{name} must be an integer")
+    if not 1 <= agent.max_steps <= 6:
+        raise ValueError("agent.max_steps must be between 1 and 6")
+    if not 32 <= agent.decision_tokens <= 512:
+        raise ValueError("agent.decision_tokens must be between 32 and 512")
+    if not 1 <= agent.history_turns <= AGENT_MAX_HISTORY_TURNS:
+        raise ValueError(f"agent.history_turns must be between 1 and {AGENT_MAX_HISTORY_TURNS}")
+    if not 1 <= agent.search_k <= AGENT_MAX_SEARCH_K:
+        raise ValueError(f"agent.search_k must be between 1 and {AGENT_MAX_SEARCH_K}")
+    if agent.snippet_chars < 50 or agent.read_chars < 50:
+        raise ValueError("agent.snippet_chars and agent.read_chars must be >= 50")
+    if agent.max_total_s is not None:
+        if isinstance(agent.max_total_s, bool) or not isinstance(agent.max_total_s, (int, float)) \
+                or agent.max_total_s <= 0:
+            raise ValueError("agent.max_total_s must be > 0 (or null to switch the budget off)")
+    if agent.schema_form not in SCHEMA_FORMS:
+        raise ValueError(f"agent.schema_form must be one of {SCHEMA_FORMS}")
 
 
 def _section(raw: dict, name: str, cls: type) -> dict:
