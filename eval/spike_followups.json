@@ -1,0 +1,33 @@
+{
+  "note": "DRAFT for the phase 6c spike (G6). Each pair: the first question and the gold evidence of the follow-up are taken from eval/questions by id; the follow-up is deliberately elliptical (it cannot be searched without the first turn). expected_standalone is only a reference for the human reviewer, it is not shown to the model. None of the question ids below is in the 80-question e2e set (seed 42).",
+  "pairs": [
+    {
+      "id": "FU-01",
+      "first": "SYN11-04",
+      "followup": "Does that need any additional approval if it is a Severity 1 incident?",
+      "gold_from": "SYN11-05",
+      "expected_standalone": "additional approval required to downgrade a Severity 1 incident"
+    },
+    {
+      "id": "FU-02",
+      "first": "SYN12-03",
+      "followup": "Who has to approve it before it is sent?",
+      "gold_from": "SYN12-06",
+      "expected_standalone": "who must approve a notice or message before it is sent"
+    },
+    {
+      "id": "FU-03",
+      "first": "WCY-01",
+      "followup": "Which patch protects systems against that?",
+      "gold_from": "WCY-02",
+      "expected_standalone": "Microsoft patch that protects against the WannaCry SMBv1 exploits"
+    },
+    {
+      "id": "FU-04",
+      "first": "DKS-04",
+      "followup": "And what does it mainly use for command and control?",
+      "gold_from": "DKS-06",
+      "expected_standalone": "Darkside ransomware command and control"
+    }
+  ]
+}

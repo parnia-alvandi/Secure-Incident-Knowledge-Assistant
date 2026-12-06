@@ -8,12 +8,12 @@ from pathlib import Path
 
 from _factories import make_chunk
 from sia.agent import loop as loop_module
-from sia.agent.loop import (INVALID_REPLY_LABEL, KIND_FORCED, KIND_MODEL, STOP_ANSWER, STOP_CONTEXT,
-                            STOP_INVALID, STOP_LLM_ERROR, STOP_MAX_STEPS, STOP_TIME, AgentLoop,
+from sia.agent.loop import (INVALID_REPLY_LABEL, KIND_FORCED, KIND_MODEL, STOP_CONTEXT, STOP_FINISH,
+                            STOP_INVALID, STOP_LLM_ERROR, STOP_MAX_STEPS, STOP_NO_PROGRESS, STOP_TIME, AgentLoop,
                             EvidenceRetriever, build_decision_client, limits_from_settings,
                             merge_evidence)
 from sia.agent.prompt import build_action_schema
-from sia.agent.tools import TOOL_INFO, TOOL_READ, TOOL_SEARCH, ToolBox, ToolLimits
+from sia.agent.tools import TOOL_READ, TOOL_SEARCH, ToolBox, ToolLimits, ToolResult
 from sia.config import load_settings
 from sia.llm.ollama_client import LLMError, LLMResult
 from sia.retrieval.vector_retriever import RetrievedChunk, normalize_query
@@ -73,14 +73,18 @@ class ScriptedLLM:
 
 
 def act(action, thought="t", **args):
-    return {"thought": thought, "action": action, "args": args}
+    """One decision in the compact S1 shape: {"thought", "action"[, "query"]}."""
+    reply = {"thought": thought, "action": action}
+    if action == TOOL_SEARCH:
+        reply["query"] = args.get("query", "")
+    return reply
 
 
-def search(q, **kw):
-    return act(TOOL_SEARCH, query=q, **kw)
+def search(q):
+    return act(TOOL_SEARCH, query=q)
 
 
-ANSWER = act("answer", "enough")
+ANSWER = act("finish", "enough")
 
 
 class SpyBox(ToolBox):
@@ -99,6 +103,7 @@ def env(replies, mapping=None, chunks=None, clock=None, advance=0.0, **kw):
     retr = MapRetriever(mapping or {}, hits_of(chunks[:5]))
     box = SpyBox(retr, {c.chunk_id: c for c in chunks}, ToolLimits())
     llm = ScriptedLLM(replies, clock, advance)
+    kw.setdefault("max_steps", 3)           # the generic tests exercise the multi-step machinery; S1 tests pass 1
     loop = AgentLoop(llm, box, clock=clock or time.perf_counter, **kw)
     return loop, llm, retr, box
 
@@ -115,7 +120,7 @@ def test_first_turn_starts_with_a_code_search_and_no_llm_call():
     assert first.kind == KIND_FORCED and first.action == TOOL_SEARCH and first.args["query"] == QUESTION
     assert retr.queries == [normalize_query(QUESTION)] and retr.calls[0][1] == 5
     assert len(llm.calls) == 1 and "Step 1: search_documents" in llm.calls[0]["user"]
-    assert run.stop_reason == STOP_ANSWER and run.llm_calls == 1 and run.model_steps == 1
+    assert run.stop_reason == STOP_FINISH and run.llm_calls == 1 and run.model_steps == 1
 
 
 def test_single_step_evidence_equals_the_plain_retrieval():
@@ -134,7 +139,7 @@ def test_follow_up_lets_the_model_decide_first_and_uses_its_query():
     assert run.steps[0].kind == KIND_MODEL and retr.queries == ["incident notification deadline"]
     assert "HISTORY-BLOCK" in llm.calls[0]["user"] and "No step taken yet" in llm.calls[0]["user"]
     assert run.effective_question == "incident notification deadline"
-    assert run.question == "and how long does it take?" and run.stop_reason == STOP_ANSWER
+    assert run.question == "and how long does it take?" and run.stop_reason == STOP_FINISH
 
 
 def test_first_turn_question_is_never_rewritten_by_the_model():
@@ -159,9 +164,9 @@ def test_answer_without_evidence_is_replaced_by_a_default_search():
     loop, llm, retr, _ = env([ANSWER, ANSWER])
     run = loop.run(QUESTION, history="H")
     kinds = [(s.kind, s.action, s.ok) for s in run.steps]
-    assert kinds == [(KIND_MODEL, "answer", False), (KIND_FORCED, TOOL_SEARCH, True), (KIND_MODEL, "answer", True)]
+    assert kinds == [(KIND_MODEL, "finish", False), (KIND_FORCED, TOOL_SEARCH, True), (KIND_MODEL, "finish", True)]
     assert retr.queries == [normalize_query(QUESTION)] and run.evidence
-    assert run.stop_reason == STOP_ANSWER and run.llm_calls == 2
+    assert run.stop_reason == STOP_FINISH and run.llm_calls == 2
     assert "a default search" in llm.calls[1]["user"]                                # the model is told
 
 
@@ -178,24 +183,62 @@ def test_max_steps_one():
     assert loop.run(QUESTION).stop_reason == STOP_MAX_STEPS and len(llm.calls) == 1
 
 
-def test_duplicate_query_is_rejected_and_the_model_sees_why():
+def test_repeating_the_question_as_a_search_ends_the_research():
     loop, llm, retr, _ = env([search(QUESTION), ANSWER])
     run = loop.run(QUESTION)
-    assert run.steps[1].ok is False and "already searched" in run.steps[1].error
-    assert "already searched" in llm.calls[1]["user"] and retr.queries == [normalize_query(QUESTION)]
+    bad = run.steps[1]
+    assert run.stop_reason == STOP_NO_PROGRESS and len(llm.calls) == 1 and len(llm.replies) == 1
+    assert bad.ok is False and bad.note == "no progress" and "repeated action" in bad.error
+    assert retr.queries == [normalize_query(QUESTION)]                      # the repeat was not even executed
+    assert ids(run.evidence) == ids(hits_of(doc_chunks()[:5]))              # the evidence found so far is kept
+
+
+class RejectingBox(SpyBox):
+    """A toolbox that refuses every model search whose query starts with 'bad' (the forced search passes)."""
+    def execute(self, name, args):
+        if name == TOOL_SEARCH and str(args.get("query", "")).startswith("bad"):
+            return ToolResult(False, name, "ERROR (search_documents): refused", "refused")
+        return super().execute(name, args)
+
+
+def rejecting_env(replies, **kw):
+    chunks = doc_chunks()
+    retr = MapRetriever({}, hits_of(chunks[:5]))
+    box = RejectingBox(retr, {c.chunk_id: c for c in chunks}, ToolLimits())
+    llm = ScriptedLLM(replies)
+    kw.setdefault("max_steps", 3)
+    return AgentLoop(llm, box, **kw), llm
 
 
 def test_two_rejected_tool_calls_in_a_row_stop_the_loop():
-    loop, llm, _, _ = env([act(TOOL_READ, chunk_id="nope"), act(TOOL_READ, chunk_id="nope2"), ANSWER])
+    loop, llm = rejecting_env([search("bad one"), search("bad two"), ANSWER])
     run = loop.run(QUESTION)
     assert run.stop_reason == STOP_INVALID and len(llm.calls) == 2 and run.evidence       # forced search kept
-    assert len(llm.replies) == 1
+    assert [s.ok for s in run.steps[1:]] == [False, False]
 
 
 def test_a_successful_step_resets_the_invalid_streak():
-    loop, _, _, _ = env([act(TOOL_READ, chunk_id="nope"), search("fresh"), act(TOOL_READ, chunk_id="nope"), ANSWER],
-                        max_steps=4)
-    assert loop.run(QUESTION).stop_reason == STOP_ANSWER
+    loop, llm = rejecting_env(["not json", search("fresh"), "not json", ANSWER], max_steps=4)
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_FINISH and len(llm.calls) == 4
+    loop, llm = rejecting_env([search("bad one"), search("fresh"), search("bad two"), ANSWER], max_steps=4)
+    assert loop.run(QUESTION).stop_reason == STOP_FINISH                                  # rejections not in a row
+
+
+def test_a_malformed_query_is_an_invalid_decision_not_a_tool_call():
+    loop, llm, _, box = env([act(TOOL_SEARCH, query=5), act(TOOL_SEARCH, query="  "), ANSWER])
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_INVALID and [s.ok for s in run.steps[1:]] == [False, False]
+    assert [s.action for s in run.steps[1:]] == ["", ""] and [n for n, _, _ in box.executed] == [TOOL_SEARCH]
+
+
+def test_the_model_cannot_name_read_chunk_or_get_source_info():
+    # S1 menu: search_documents / finish only. The tools stay in ToolBox but are not reachable from a decision.
+    bad = {"thought": "t", "action": TOOL_READ, "query": ""}
+    loop, llm, _, box = env([bad, {"thought": "t", "action": "get_source_info"}, ANSWER])
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_INVALID and [n for n, _, _ in box.executed] == [TOOL_SEARCH]
+    assert all("action" in (s.error or "") for s in run.steps[1:])
 
 
 def test_unparsable_reply_is_recorded_and_the_loop_recovers():
@@ -204,7 +247,7 @@ def test_unparsable_reply_is_recorded_and_the_loop_recovers():
     bad = run.steps[1]
     assert bad.ok is False and bad.action == "" and bad.raw == "not json at all"
     assert INVALID_REPLY_LABEL in llm.calls[1]["user"] and "not a valid decision" in llm.calls[1]["user"]
-    assert run.stop_reason == STOP_ANSWER
+    assert run.stop_reason == STOP_FINISH
 
 
 def test_two_unparsable_replies_stop_the_loop():
@@ -226,6 +269,51 @@ def test_llm_error_keeps_the_evidence_and_is_reported():
     run = loop.run(QUESTION)
     assert run.stop_reason == STOP_LLM_ERROR and run.evidence and run.llm_calls == 0
     assert any("server down" in w for w in run.warnings) and run.steps[-1].ok is False
+    assert run.steps[-1].note == "error"
+
+
+def test_a_timeout_caused_by_the_decision_budget_is_the_time_budget_not_an_llm_error():
+    # round 1 of the spike: the client gave up after the REMAINING budget (22 s, 7 s...) and the loop called it llm_error
+    clock = FakeClock()
+    cut = LLMError("The model did not answer within 60 s", kind="timeout", limit_s=60.0)
+    loop, llm, _, _ = env([cut], clock=clock, max_total_s=60.0)
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_TIME and run.llm_calls == 0 and run.evidence
+    last = run.steps[-1]
+    assert last.note == "timeout" and last.ok is False and "time budget" in last.observation
+    assert any("time budget" in w for w in run.warnings) and not any("failed" in w for w in run.warnings)
+
+
+def test_a_timeout_without_a_known_limit_is_attributed_to_the_budget_when_one_is_set():
+    loop, _, _, _ = env([LLMError("slow", kind="timeout")], clock=FakeClock(), max_total_s=60.0)
+    assert loop.run(QUESTION).stop_reason == STOP_TIME
+
+
+def test_a_timeout_of_the_client_itself_stays_an_llm_error():
+    # remaining budget 60 s, but the call was cut at 30 s by llm.timeout_s: that is a slow model, not our budget
+    loop, _, _, _ = env([LLMError("slow", kind="timeout", limit_s=30.0)], clock=FakeClock(), max_total_s=60.0)
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_LLM_ERROR and run.steps[-1].note == "error"
+
+
+def test_a_timeout_without_a_budget_stays_an_llm_error():
+    loop, _, _, _ = env([LLMError("slow", kind="timeout", limit_s=300.0)], clock=FakeClock(), max_total_s=None)
+    assert loop.run(QUESTION).stop_reason == STOP_LLM_ERROR
+
+
+# ------------------------------------------------------------------ no progress (repeated search / read)
+def test_a_repeated_search_ends_the_research_case_and_space_insensitive():
+    loop, llm, retr, _ = env([search("Isolate the host"), search("  isolate   THE host "), ANSWER], max_steps=3)
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_NO_PROGRESS and len(llm.calls) == 2
+    assert retr.queries == [normalize_query(QUESTION), "Isolate the host"]
+    assert run.steps[-1].ok is False and run.steps[-1].action == TOOL_SEARCH
+
+
+def test_no_progress_is_not_counted_as_the_models_own_finish():
+    loop, _, _, _ = env([search(QUESTION)])
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_NO_PROGRESS and run.stop_reason != STOP_FINISH == "finish"
 
 
 def test_time_budget_stops_the_loop():
@@ -240,7 +328,7 @@ def test_time_budget_can_be_off():
     clock = FakeClock()
     loop, llm, _, _ = env([search("one"), ANSWER], clock=clock, advance=1000.0, max_total_s=None)
     run = loop.run(QUESTION)
-    assert run.stop_reason == STOP_ANSWER and llm.calls[0]["timeout_s"] is None
+    assert run.stop_reason == STOP_FINISH and llm.calls[0]["timeout_s"] is None
 
 
 def test_context_budget_stops_before_calling_the_llm():
@@ -251,23 +339,6 @@ def test_context_budget_stops_before_calling_the_llm():
 
 
 # ------------------------------------------------------------------ evidence
-def test_read_chunk_adds_its_chunks_to_the_evidence_round_robin():
-    chunks = doc_chunks()
-    retr_default = hits_of([chunks[0], chunks[1]])
-    loop, _, retr, box = env([act(TOOL_READ, chunk_id="A-p004-00", neighbors=1), ANSWER], chunks=chunks)
-    retr.default = retr_default
-    run = loop.run(QUESTION)
-    assert ids(run.evidence) == ["A-p000-00", "A-p003-00", "A-p001-00", "A-p004-00"]
-    assert [r.rank for r in run.evidence] == [1, 2, 3, 4]
-    assert [r.score for r in run.evidence][1] == 0.0 and run.evidence[0].score == 0.9      # read chunks: placeholder
-
-
-def test_get_source_info_adds_no_evidence():
-    loop, _, _, _ = env([act(TOOL_INFO, chunk_id="A-p001-00"), ANSWER])
-    run = loop.run(QUESTION)
-    assert ids(run.evidence) == ids(hits_of(doc_chunks()[:5])) and run.steps[1].ok
-
-
 def test_a_second_search_is_merged_with_the_first():
     chunks = doc_chunks()
     second = hits_of([chunks[5], chunks[6], chunks[7]], base=0.5)
@@ -292,7 +363,7 @@ def test_nothing_retrieved_gives_empty_evidence_and_the_answer_is_accepted():
     loop, llm, retr, _ = env([ANSWER])
     retr.default = []
     run = loop.run(QUESTION)
-    assert run.evidence == [] and run.stop_reason == STOP_ANSWER
+    assert run.evidence == [] and run.stop_reason == STOP_FINISH
     assert len(llm.calls) == 1 and retr.queries == [normalize_query(QUESTION)]            # no second default search
 
 
@@ -300,7 +371,7 @@ def test_default_search_is_tried_only_once_per_question():
     loop, llm, retr, _ = env([ANSWER, ANSWER])                       # follow-up: nothing found, model answers twice
     retr.default = []
     run = loop.run(QUESTION, history="H")
-    assert run.evidence == [] and run.stop_reason == STOP_ANSWER and len(llm.calls) == 2
+    assert run.evidence == [] and run.stop_reason == STOP_FINISH and len(llm.calls) == 2
     assert retr.queries == [normalize_query(QUESTION)]                # one default search, never repeated
 
 
@@ -308,7 +379,7 @@ def test_default_search_is_tried_only_once_per_question():
 def test_schema_and_budget_are_passed_to_the_llm():
     loop, llm, _, _ = env([ANSWER], clock=FakeClock())
     loop.run(QUESTION)
-    assert llm.calls[0]["schema"] == build_action_schema("anyof") and llm.calls[0]["timeout_s"] == 60.0
+    assert llm.calls[0]["schema"] == build_action_schema("anyof") and llm.calls[0]["timeout_s"] == 45.0
     flat, flat_llm, _, _ = env([ANSWER], schema_form="flat")
     flat.run(QUESTION)
     assert flat_llm.calls[0]["schema"] == build_action_schema("flat")
@@ -327,6 +398,61 @@ def test_llm_stats_are_recorded_per_step():
     run = loop.run(QUESTION)
     assert run.steps[0].llm is None and run.steps[1].llm["prompt_tokens"] == 100
     assert run.llm_calls == 2 and run.decision_s >= 0
+
+
+# ------------------------------------------------------------------ S1: ONE decision, menu search / finish
+def s1_env(replies, mapping=None, **kw):
+    """The loop exactly as configured for S1: defaults of the constructor (max_steps=1, budget 45 s)."""
+    chunks = doc_chunks()
+    retr = MapRetriever(mapping or {}, hits_of(chunks[:5]))
+    box = SpyBox(retr, {c.chunk_id: c for c in chunks}, ToolLimits())
+    llm = ScriptedLLM(replies)
+    return AgentLoop(llm, box, **kw), llm, retr, chunks
+
+
+def test_s1_defaults():
+    loop, _, _, _ = s1_env([])
+    assert (loop.max_steps, loop.max_total_s) == (1, 45.0)
+
+
+def test_s1_first_turn_is_the_forced_search_plus_one_decision_at_most():
+    second = hits_of(doc_chunks()[5:8], base=0.5)
+    loop, llm, retr, _ = s1_env([search("recovery planning"), ANSWER], mapping={"recovery planning": second})
+    run = loop.run(QUESTION)
+    assert len(llm.calls) == 1 and run.model_steps == 1 and len(llm.replies) == 1          # the second reply is never used
+    assert run.stop_reason == STOP_MAX_STEPS
+    assert retr.queries == [normalize_query(QUESTION), "recovery planning"]
+    assert ids(run.evidence) == ["A-p000-00", "B-p000-00", "A-p001-00", "B-p001-00", "A-p002-00"]   # merged, capped at 5
+
+
+def test_s1_finish_after_the_forced_search_keeps_the_plain_evidence():
+    loop, llm, retr, _ = s1_env([ANSWER])
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_FINISH and len(llm.calls) == 1 and retr.queries == [normalize_query(QUESTION)]
+    assert ids(run.evidence) == ids(hits_of(doc_chunks()[:5])) and run.effective_question == QUESTION
+
+
+def test_s1_follow_up_has_no_forced_search_and_the_decision_writes_the_query():
+    loop, llm, retr, _ = s1_env([search("Severity 1 downgrade approval")])
+    run = loop.run("and does that need more approval?", history="HISTORY-BLOCK")
+    assert len(llm.calls) == 1 and "HISTORY-BLOCK" in llm.calls[0]["user"]
+    assert retr.queries == ["Severity 1 downgrade approval"]
+    assert run.effective_question == "Severity 1 downgrade approval" and run.stop_reason == STOP_MAX_STEPS
+    assert run.steps[0].kind == KIND_MODEL and run.evidence
+
+
+def test_s1_follow_up_finish_without_evidence_falls_back_to_the_default_search():
+    loop, llm, retr, _ = s1_env([ANSWER])
+    run = loop.run("and then?", history="H")
+    assert [(s.kind, s.ok) for s in run.steps] == [(KIND_MODEL, False), (KIND_FORCED, True)]
+    assert retr.queries == [normalize_query("and then?")] and run.evidence
+    assert run.effective_question == "and then?"                                           # the model wrote no query
+
+
+def test_s1_unparsable_decision_ends_with_the_forced_search_evidence():
+    loop, llm, _, _ = s1_env(["not json"])
+    run = loop.run(QUESTION)
+    assert run.stop_reason == STOP_MAX_STEPS and len(llm.calls) == 1 and run.evidence
 
 
 # ------------------------------------------------------------------ construction

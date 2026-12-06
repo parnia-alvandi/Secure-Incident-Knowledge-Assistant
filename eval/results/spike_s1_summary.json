@@ -1,0 +1,188 @@
+{
+  "setup": {
+    "profile": "s1",
+    "schema_form": "anyof",
+    "seed": 9,
+    "model": "qwen2.5:3b-instruct",
+    "agent": {
+      "max_steps": 1,
+      "max_total_s": 45,
+      "decision_tokens": 120,
+      "history_turns": 3,
+      "search_k": 5,
+      "snippet_chars": 220,
+      "read_chars": 800,
+      "schema_form": "anyof"
+    },
+    "retrieval_mode": "hybrid_rerank",
+    "python_rss_mb": 820.0
+  },
+  "summary": {
+    "n": 20,
+    "n_answerable": 14,
+    "n_unanswerable": 6,
+    "decisions": {
+      "total": 20,
+      "valid": 20,
+      "tool": 15,
+      "accepted": 4,
+      "llm_errors": 0,
+      "timeouts": 0,
+      "truncated": 0,
+      "valid_rate": 1.0,
+      "accepted_rate": 0.26666666666666666
+    },
+    "stops": {
+      "finish": 5,
+      "no_progress": 11,
+      "max_steps": 4
+    },
+    "finish_stops": 5,
+    "ids": {
+      "n": 0,
+      "valid": 0,
+      "rate": null
+    },
+    "gold": {
+      "n_with_gold": 14,
+      "kept": 14,
+      "lost": 0,
+      "rescued": 0,
+      "missed_by_both": 0
+    },
+    "latency": {
+      "median_s": 16.813000000000002,
+      "p90_s": 20.066,
+      "max_s": 20.866
+    },
+    "actions": {
+      "finish": 5,
+      "search_documents": 15
+    },
+    "questions_with_model_tool": 15,
+    "load_s_max": 0.02,
+    "finish_without_evidence": 0
+  },
+  "gates": {
+    "gates": [
+      {
+        "name": "S1-G1 valid decisions",
+        "role": "gate",
+        "passed": true,
+        "observed": "valid 20/20 (100%)",
+        "required": ">= 95%"
+      },
+      {
+        "name": "S1-G2 decision budget",
+        "role": "gate",
+        "passed": true,
+        "observed": "0/20 questions ended by the time budget (decision calls cut short: 0)",
+        "required": "<= 10% of questions"
+      },
+      {
+        "name": "S1-G3 no loss of evidence",
+        "role": "gate",
+        "passed": true,
+        "observed": "gold lost 0, kept 14, rescued 0, missed by both 0 (answerable questions with gold: 14)",
+        "required": "lost <= 1"
+      },
+      {
+        "name": "S1-G4 decision-phase time",
+        "role": "gate",
+        "passed": true,
+        "observed": "median 16.8 s, p90 20.1 s, max 20.9 s",
+        "required": "median <= 20 s and p90 <= 40 s"
+      },
+      {
+        "name": "S1-I1 behaviour",
+        "role": "info",
+        "passed": null,
+        "observed": "actions {'finish': 5, 'search_documents': 15}; questions where the model searched again 15/20; 'finish' before any evidence 0; stops {'finish': 5, 'no_progress': 11, 'max_steps': 4}",
+        "required": "reported only"
+      }
+    ],
+    "verdict": "GO",
+    "title": "AGENT SPIKE S1 (one decision, menu search/finish) - decision phase only, criteria fixed before the run",
+    "note": "GO needs S1-G1 to S1-G4 to pass"
+  },
+  "followups": {
+    "n": 4,
+    "measurable": 4,
+    "gold_in_evidence": 4,
+    "gold_in_plain_retrieval": 2,
+    "items": [
+      {
+        "id": "FU-01",
+        "followup": "Does that need any additional approval if it is a Severity 1 incident?",
+        "effective_question": "Do Severity 1 incidents require additional approval?",
+        "expected_standalone": "additional approval required to downgrade a Severity 1 incident",
+        "gold_count": 1,
+        "gold_in_first": true,
+        "gold_in_evidence": true,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents"
+        ]
+      },
+      {
+        "id": "FU-02",
+        "followup": "Who has to approve it before it is sent?",
+        "effective_question": "Who approves the notices to affected users according to AIT Incident Communications Plan",
+        "expected_standalone": "who must approve a notice or message before it is sent",
+        "gold_count": 1,
+        "gold_in_first": true,
+        "gold_in_evidence": true,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents"
+        ]
+      },
+      {
+        "id": "FU-03",
+        "followup": "Which patch protects systems against that?",
+        "effective_question": "patch for SMBv1 vulnerabilities to protect against WannaCry",
+        "expected_standalone": "Microsoft patch that protects against the WannaCry SMBv1 exploits",
+        "gold_count": 1,
+        "gold_in_first": false,
+        "gold_in_evidence": true,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents"
+        ]
+      },
+      {
+        "id": "FU-04",
+        "followup": "And what does it mainly use for command and control?",
+        "effective_question": "command and control methods for Darkside ransomware",
+        "expected_standalone": "Darkside ransomware command and control",
+        "gold_count": 1,
+        "gold_in_first": false,
+        "gold_in_evidence": true,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents"
+        ]
+      }
+    ]
+  },
+  "probes": {
+    "reload": {
+      "cold_load_s": 2.01,
+      "answer_warm_load_s": 0.02,
+      "decision_load_s": 0.01,
+      "suspected": false
+    },
+    "schema": {
+      "form_requested": "auto",
+      "anyof": {
+        "decisions": 3,
+        "valid": 3,
+        "llm_errors": 0,
+        "timeouts": 0,
+        "errors": [],
+        "ok": true
+      },
+      "form_used": "anyof"
+    }
+  }
+}

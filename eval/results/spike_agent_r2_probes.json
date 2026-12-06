@@ -1,0 +1,20 @@
+{
+  "reload": {
+    "cold_load_s": 1.72,
+    "answer_warm_load_s": 0.01,
+    "decision_load_s": 0.01,
+    "suspected": false
+  },
+  "schema": {
+    "form_requested": "auto",
+    "anyof": {
+      "decisions": 6,
+      "valid": 6,
+      "llm_errors": 0,
+      "timeouts": 2,
+      "errors": [],
+      "ok": true
+    },
+    "form_used": "anyof"
+  }
+}

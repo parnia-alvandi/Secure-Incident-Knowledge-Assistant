@@ -124,8 +124,8 @@ AGENT_MAX_HISTORY_TURNS = 10
 @dataclass(frozen=True)
 class AgentSettings:
     """Bounded ReAct agent (phase 6). Every limit here is a hard bound, not a hint."""
-    max_steps: int = 3                  # model-decided steps per question (the forced first search is free)
-    max_total_s: float | None = 60.0    # wall-clock budget of the decision phase (None = off)
+    max_steps: int = 1                  # model decisions per question (S1: ONE; the forced first search is free)
+    max_total_s: float | None = 45.0    # wall-clock budget of the decision phase (None = off)
     decision_tokens: int = 120          # num_predict of the decision calls (the answer call keeps llm.num_predict)
     history_turns: int = 3              # turns of session memory
     search_k: int = 5                   # default k of the search_documents tool

@@ -27,7 +27,7 @@ def _load(extra=""):
 def test_defaults_without_agent_section():
     a = _load().agent
     assert a == AgentSettings()
-    assert (a.max_steps, a.max_total_s, a.decision_tokens, a.history_turns) == (3, 60.0, 120, 3)
+    assert (a.max_steps, a.max_total_s, a.decision_tokens, a.history_turns) == (1, 45.0, 120, 3)
     assert (a.search_k, a.snippet_chars, a.read_chars, a.schema_form) == (5, 220, 800, "anyof")
 
 

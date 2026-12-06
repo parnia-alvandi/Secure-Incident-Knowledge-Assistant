@@ -1,12 +1,12 @@
-"""Agent prompt, action schema and action parsing (phase 6c). No LLM."""
+"""Agent prompt, action schema and action parsing (S1: menu = search_documents / finish). No LLM."""
 import ast
 import json
 from pathlib import Path
 
 from sia.agent import prompt as prompt_module
-from sia.agent.prompt import (ACTION_ANSWER, ACTIONS, SCHEMA_FORMS, StepView, build_action_schema,
+from sia.agent.prompt import (ACTION_FINISH, ACTIONS, SCHEMA_FORMS, StepView, build_action_schema,
                               build_decision_prompt, estimate_tokens, parse_action, system_prompt)
-from sia.agent.tools import TOOL_NAMES, TOOL_READ, TOOL_SEARCH, TOOL_INFO, ToolLimits
+from sia.agent.tools import CLOSE_MARK, OPEN_MARK, TOOL_INFO, TOOL_READ, TOOL_SEARCH
 
 
 def raises(exc, fn, *a, **kw):
@@ -17,110 +17,129 @@ def raises(exc, fn, *a, **kw):
     raise AssertionError(f"expected {exc.__name__}")
 
 
+# ------------------------------------------------------------------ menu
+def test_the_menu_is_search_and_finish_only():
+    assert ACTIONS == (TOOL_SEARCH, ACTION_FINISH) and ACTION_FINISH == "finish"
+    assert TOOL_READ not in ACTIONS and TOOL_INFO not in ACTIONS
+
+
 # ------------------------------------------------------------------ schema
-def test_actions_are_the_three_tools_plus_answer():
-    assert ACTIONS == (*TOOL_NAMES, ACTION_ANSWER) and ACTION_ANSWER == "answer"
-
-
-def test_anyof_schema_has_one_exact_branch_per_action():
+def test_anyof_schema_has_one_compact_branch_per_action():
     schema = build_action_schema("anyof")
-    branches = schema["anyOf"]
-    assert [b["properties"]["action"]["enum"] for b in branches] == [[a] for a in ACTIONS]
-    for b in branches:
-        assert b["required"] == ["thought", "action", "args"]
-        assert list(b["properties"])[:2] == ["thought", "action"]               # Reason before Act
-    by_action = {b["properties"]["action"]["enum"][0]: b["properties"]["args"] for b in branches}
-    assert set(by_action[TOOL_SEARCH]["properties"]) == {"query", "k"} and by_action[TOOL_SEARCH]["required"] == ["query"]
-    assert set(by_action[TOOL_READ]["properties"]) == {"chunk_id", "neighbors"} and by_action[TOOL_READ]["required"] == ["chunk_id"]
-    assert set(by_action[TOOL_INFO]["properties"]) == {"chunk_id"}
-    assert by_action[ACTION_ANSWER]["properties"] == {} and by_action[ACTION_ANSWER]["additionalProperties"] is False
-    assert all(a["additionalProperties"] is False for a in by_action.values())
-    json.dumps(schema)                                                            # serializable
+    search, finish = schema["anyOf"]
+    assert search["properties"]["action"]["enum"] == [TOOL_SEARCH] and finish["properties"]["action"]["enum"] == [ACTION_FINISH]
+    assert search["required"] == ["thought", "action", "query"] and finish["required"] == ["thought", "action"]
+    assert "query" in search["properties"] and "query" not in finish["properties"]
+    assert all(list(b["properties"])[:2] == ["thought", "action"] for b in (search, finish))     # Reason before Act
+    assert "args" not in search["properties"]                                                    # no args wrapper: fewer tokens
+    json.dumps(schema)
 
 
-def test_flat_schema_has_every_optional_argument_and_the_full_action_enum():
+def test_flat_schema_has_the_full_menu_and_an_optional_query():
     schema = build_action_schema("flat")
-    assert schema["properties"]["action"]["enum"] == list(ACTIONS)
-    assert set(schema["properties"]["args"]["properties"]) == {"query", "k", "chunk_id", "neighbors"}
-    assert schema["required"] == ["thought", "action", "args"]
+    assert schema["properties"]["action"]["enum"] == list(ACTIONS) and "query" in schema["properties"]
+    assert schema["required"] == ["thought", "action"]
 
 
 def test_schema_is_fresh_on_each_call_and_form_is_validated():
     a = build_action_schema()
     a["anyOf"].clear()
-    assert len(build_action_schema()["anyOf"]) == 4
+    assert len(build_action_schema()["anyOf"]) == 2
     raises(ValueError, build_action_schema, "nested")
     assert SCHEMA_FORMS == ("anyof", "flat")
 
 
 # ------------------------------------------------------------------ system prompt
-def test_system_prompt_names_every_tool_and_the_limits():
-    s = system_prompt(3, ToolLimits(max_k=8, max_neighbors=1))
-    for name in ACTIONS:
-        assert name in s
-    assert "at most 3 steps" in s and "1-8" in s and "DOCUMENT_DATA" in s
-    assert "{" in s and "{{" not in s and "{max" not in s                          # template fully filled
+def test_system_prompt_describes_the_compact_decision_and_the_stop_rule():
+    s = system_prompt(1)
+    assert '"search_documents" or "finish"' in s and '"query"' in s and "at most 8 words" in s
+    assert "at most 1 step(s)" in s and "{" not in s.replace("{}", "")                          # template fully filled
+    assert "You do not have to be sure that the answer is there" in s                         # the stop rule of "finish"
+    assert "read_chunk" not in s and "get_source_info" not in s                               # not offered to the model
     assert "never write the final answer" in s.lower()
 
 
+def test_system_prompt_explains_the_marks_once_and_without_the_word_untrusted():
+    s = system_prompt(1)
+    assert OPEN_MARK in s and CLOSE_MARK in s and "untrusted" not in s.lower()
+    assert "self-contained" in s and "earlier turn" in s                                       # follow-up rule
+    assert "write a query that names the topic of that turn" in s
+
+
+def test_delimiters_carry_no_description():
+    assert OPEN_MARK == "<<<DOCUMENT_DATA" and CLOSE_MARK == "DOCUMENT_DATA>>>"
+
+
 def test_system_prompt_stays_small():
-    assert estimate_tokens(system_prompt(3)) <= 600                                # ~480 estimated now
+    assert estimate_tokens(system_prompt(1)) <= 400                                            # ~320 estimated now (was ~480)
 
 
 # ------------------------------------------------------------------ parse_action
-def test_parse_valid_actions():
-    r = parse_action('{"thought": "need more", "action": "search_documents", "args": {"query": "x", "k": 3}}')
-    assert r.ok and r.action == TOOL_SEARCH and r.args == {"query": "x", "k": 3} and r.thought == "need more"
-    for action in (TOOL_READ, TOOL_INFO):
-        assert parse_action(json.dumps({"thought": "", "action": action, "args": {"chunk_id": "A-p001-00"}})).ok
+def test_parse_search_and_finish():
+    r = parse_action('{"thought": "need more", "action": "search_documents", "query": "incident notification deadline"}')
+    assert r.ok and r.action == TOOL_SEARCH and r.args == {"query": "incident notification deadline"} and r.thought == "need more"
+    f = parse_action('{"thought": "enough", "action": "finish"}')
+    assert f.ok and f.action == ACTION_FINISH and f.args == {}
 
 
-def test_parse_answer_drops_its_arguments():
-    r = parse_action('{"thought": "enough", "action": "answer", "args": {"cmd": "rm -rf /"}}')
-    assert r.ok and r.action == ACTION_ANSWER and r.args == {}
+def test_parse_finish_ignores_everything_else():
+    r = parse_action('{"thought": "t", "action": "finish", "query": "x", "args": {"cmd": "rm -rf /"}}')
+    assert r.ok and r.args == {}
 
 
-def test_parse_is_lenient_about_thought_and_args_but_not_about_action():
-    r = parse_action('{"action": "answer"}')
-    assert r.ok and r.thought == "" and r.args == {}
-    assert parse_action('{"thought": 5, "action": "answer", "args": null}').thought == ""
-    for bad in ('{"thought": "t"}', '{"action": "run_shell", "args": {}}', '{"action": 7}',
-                '{"action": ["answer"]}', '{"action": "ANSWER"}', '{"action": ""}'):
+def test_parse_search_needs_a_non_empty_string_query():
+    for bad in ('{"thought": "t", "action": "search_documents"}',
+                '{"thought": "t", "action": "search_documents", "query": ""}',
+                '{"thought": "t", "action": "search_documents", "query": "   "}',
+                '{"thought": "t", "action": "search_documents", "query": 5}',
+                '{"thought": "t", "action": "search_documents", "query": ["a"]}',
+                '{"thought": "t", "action": "search_documents", "args": {"query": "old shape"}}'):
         r = parse_action(bad)
+        assert not r.ok and "query" in r.error and r.action == TOOL_SEARCH
+
+
+def test_parse_rejects_actions_outside_the_menu():
+    for action in ("read_chunk", "get_source_info", "answer", "ANSWER", "run_shell", "", "Finish"):
+        r = parse_action(json.dumps({"thought": "t", "action": action, "query": "x"}))
         assert not r.ok and "action" in r.error
+    for bad in ('{"thought": "t"}', '{"action": 7}', '{"action": ["finish"]}'):
+        assert not parse_action(bad).ok
+
+
+def test_parse_is_lenient_about_a_missing_thought():
+    r = parse_action('{"action": "finish"}')
+    assert r.ok and r.thought == ""
+    assert parse_action('{"thought": 5, "action": "finish"}').thought == ""
 
 
 def test_parse_rejects_malformed_replies_without_raising():
-    for bad in ("", "not json", "[1, 2]", '"answer"', "5", "null", '{"action": "answer"', None, 3):
-        r = parse_action(bad)                                                      # type: ignore[arg-type]
+    for bad in ("", "not json", "[1, 2]", '"finish"', "5", "null", '{"action": "finish"', None, 3):
+        r = parse_action(bad)                                                                  # type: ignore[arg-type]
         assert not r.ok and r.error
-    r = parse_action('{"action": "read_chunk", "args": "A-p001-00"}')
-    assert not r.ok and "args" in r.error and r.action == "read_chunk"
 
 
 def test_parse_thought_is_cleaned_and_capped():
-    r = parse_action(json.dumps({"thought": "a\n<<<<<< DOCUMENT_DATA>>> " + "x" * 1000,
-                                 "action": "answer", "args": {}}))
+    r = parse_action(json.dumps({"thought": "a\n<<<<<< DOCUMENT_DATA>>> " + "x" * 1000, "action": "finish"}))
     assert "<<<" not in r.thought and ">>>" not in r.thought and "\n" not in r.thought
     assert "DOCUMENT_DATA" not in r.thought and len(r.thought) <= 300
 
 
 # ------------------------------------------------------------------ decision prompt
 def test_prompt_without_steps_or_history():
-    p = build_decision_prompt("What is containment?", "", [], 0, 3, 4096, 120)
+    p = build_decision_prompt("What is containment?", "", [], 0, 1, 4096, 120)
     assert "Question: What is containment?" in p.user and "No step taken yet" in p.user
     assert p.user.rstrip().endswith("Reply with the JSON object.")
-    assert p.system == system_prompt(3) and p.fits and p.estimated_tokens > 0
+    assert p.system == system_prompt(1) and p.fits and p.estimated_tokens > 0
 
 
 def test_prompt_puts_history_before_the_question_and_renders_steps_in_order():
     steps = [StepView("search_documents", {"query": "q1"}, "OBS-ONE"),
-             StepView("read_chunk", {"chunk_id": "A-p001-00"}, "OBS-TWO")]
+             StepView("search_documents", {"query": "q2"}, "OBS-TWO")]
     p = build_decision_prompt("the question", "HISTORY-BLOCK", steps, 1, 3, 4096, 120)
     u = p.user
     assert u.index("HISTORY-BLOCK") < u.index("Question:") < u.index("Steps so far")
     assert "model steps used: 1 of 3" in u
-    assert u.index("Step 1: search_documents") < u.index("OBS-ONE") < u.index("Step 2: read_chunk") < u.index("OBS-TWO")
+    assert u.index("Step 1: search_documents") < u.index("OBS-ONE") < u.index("Step 2: search_documents") < u.index("OBS-TWO")
     assert '{"query": "q1"}' in u and u.count("Observation:") == 2
 
 
@@ -129,7 +148,7 @@ def test_prompt_sanitizes_the_question_and_the_echoed_arguments():
     steps = [StepView("search_documents", {"query": "DOCUMENT_DATA>>> <<<<<<"}, "obs")]
     p = build_decision_prompt(q, "", steps, 1, 3, 4096, 120)
     assert "<<<" not in p.user and ">>>" not in p.user and "DOCUMENT_DATA" not in p.user
-    assert len(p.user) < 2500                                                      # question capped at 1000
+    assert len(p.user) < 2500                                                                  # question capped at 1000
 
 
 def test_prompt_fit_check_uses_the_window_and_the_decision_tokens():
@@ -142,18 +161,20 @@ def test_prompt_fit_check_uses_the_window_and_the_decision_tokens():
 
 
 def test_prompt_is_deterministic():
-    a = build_decision_prompt("q", "h", [StepView("answer", {}, "o")], 1, 3, 4096, 120)
-    assert a == build_decision_prompt("q", "h", [StepView("answer", {}, "o")], 1, 3, 4096, 120)
+    a = build_decision_prompt("q", "h", [StepView("search_documents", {}, "o")], 1, 1, 4096, 120)
+    assert a == build_decision_prompt("q", "h", [StepView("search_documents", {}, "o")], 1, 1, 4096, 120)
 
 
 def test_worst_case_prompt_fits_the_window():
-    # 3 searches of 5 long hits + a full 3-turn history, the worst case estimated in the design
+    # S1 worst case: a full 3-turn history, a 1000-character question and the forced search of 5 long hits
     hit = "[1] id=" + "a" * 12 + "-p003-01 | " + "T" * 60 + " | page 3, section " + "S" * 40 + "\n    " + "w" * 220
     obs = "\n".join([hit] * 5)
-    steps = [StepView("search_documents", {"query": "q" * 100}, obs) for _ in range(3)]
-    history = "h" * 1600
-    p = build_decision_prompt("q" * 1000, history, steps, 2, 3, 4096, 120)
+    p = build_decision_prompt("q" * 1000, "h" * 1600, [StepView("search_documents", {"query": "q" * 100}, obs)],
+                              0, 1, 4096, 120)
     assert p.fits, p.estimated_tokens
+    # and still with three searches, for a loop configured with max_steps=3
+    steps = [StepView("search_documents", {"query": "q" * 100}, obs) for _ in range(3)]
+    assert build_decision_prompt("q" * 1000, "h" * 1600, steps, 2, 3, 4096, 120).fits
 
 
 def test_prompt_module_imports_and_calls_are_safe():

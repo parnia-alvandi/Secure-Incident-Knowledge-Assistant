@@ -1,0 +1,209 @@
+{
+  "setup": {
+    "schema_form": "flat",
+    "seed": 7,
+    "model": "qwen2.5:3b-instruct",
+    "agent": {
+      "max_steps": 3,
+      "max_total_s": 60,
+      "decision_tokens": 120,
+      "history_turns": 3,
+      "search_k": 5,
+      "snippet_chars": 220,
+      "read_chars": 800,
+      "schema_form": "anyof"
+    },
+    "retrieval_mode": "hybrid_rerank",
+    "python_rss_mb": 834.3
+  },
+  "summary": {
+    "n": 6,
+    "n_answerable": 4,
+    "n_unanswerable": 2,
+    "decisions": {
+      "total": 13,
+      "valid": 13,
+      "tool": 13,
+      "accepted": 9,
+      "llm_errors": 3,
+      "truncated": 0,
+      "valid_rate": 1.0,
+      "accepted_rate": 0.6923076923076923
+    },
+    "stops": {
+      "max_steps": 2,
+      "invalid_decisions": 1,
+      "llm_error": 3
+    },
+    "answer_stops": 0,
+    "ids": {
+      "n": 5,
+      "valid": 5,
+      "rate": 1.0
+    },
+    "gold": {
+      "n_with_gold": 4,
+      "kept": 3,
+      "lost": 0,
+      "rescued": 0,
+      "missed_by_both": 1
+    },
+    "latency": {
+      "median_s": 44.5085,
+      "p90_s": 60.562,
+      "max_s": 60.562
+    },
+    "actions": {
+      "read_chunk": 5,
+      "search_documents": 8
+    },
+    "questions_with_model_tool": 6,
+    "load_s_max": 0.02
+  },
+  "gates": {
+    "gates": [
+      {
+        "name": "G1 valid decisions",
+        "role": "gate",
+        "passed": false,
+        "observed": "valid 13/13 (100%), tool calls accepted 9/13 (69%)",
+        "required": ">= 95% valid and >= 85% accepted"
+      },
+      {
+        "name": "G2 model stops by itself",
+        "role": "gate",
+        "passed": false,
+        "observed": "0/6 questions ended with the model's 'answer'; stops {'max_steps': 2, 'invalid_decisions': 1, 'llm_error': 3}",
+        "required": ">= 5/6 (80%)"
+      },
+      {
+        "name": "G3 chunk-id fidelity",
+        "role": "gate",
+        "passed": true,
+        "observed": "5/5 ids exist",
+        "required": ">= 90% of at least 5 ids"
+      },
+      {
+        "name": "G4 no loss of evidence",
+        "role": "gate",
+        "passed": true,
+        "observed": "gold lost 0, kept 3, rescued 0, missed by both 1 (answerable questions with gold: 4)",
+        "required": "lost <= 1"
+      },
+      {
+        "name": "G5 decision-phase time",
+        "role": "info",
+        "passed": false,
+        "observed": "median 44.5 s, p90 60.6 s, max 60.6 s",
+        "required": "median <= 20 s, p90 <= 40 s"
+      },
+      {
+        "name": "G7 usefulness",
+        "role": "info",
+        "passed": null,
+        "observed": "rescued 0 / lost 0; questions with >= 1 model tool call 6/6; actions {'read_chunk': 5, 'search_documents': 8}",
+        "required": "reported only"
+      }
+    ],
+    "verdict": "NO-GO"
+  },
+  "followups": {
+    "n": 4,
+    "measurable": 4,
+    "gold_in_evidence": 3,
+    "gold_in_plain_retrieval": 2,
+    "items": [
+      {
+        "id": "FU-01",
+        "followup": "Does that need any additional approval if it is a Severity 1 incident?",
+        "effective_question": "AIT Incident Severity and Escalation Matrix additional approval Severity 1",
+        "expected_standalone": "additional approval required to downgrade a Severity 1 incident",
+        "gold_count": 1,
+        "gold_in_first": true,
+        "gold_in_evidence": true,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents",
+          "search_documents",
+          "search_documents"
+        ]
+      },
+      {
+        "id": "FU-02",
+        "followup": "Who has to approve it before it is sent?",
+        "effective_question": "AIT Incident Communications Plan (AIT-IR-PLN-012) approval",
+        "expected_standalone": "who must approve a notice or message before it is sent",
+        "gold_count": 1,
+        "gold_in_first": true,
+        "gold_in_evidence": true,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents",
+          "search_documents",
+          "read_chunk"
+        ]
+      },
+      {
+        "id": "FU-03",
+        "followup": "Which patch protects systems against that?",
+        "effective_question": "patch to protect against SMBv1 vulnerability",
+        "expected_standalone": "Microsoft patch that protects against the WannaCry SMBv1 exploits",
+        "gold_count": 1,
+        "gold_in_first": false,
+        "gold_in_evidence": false,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents",
+          "read_chunk",
+          "search_documents"
+        ]
+      },
+      {
+        "id": "FU-04",
+        "followup": "And what does it mainly use for command and control?",
+        "effective_question": "Darkside command and control main encryption algorithm",
+        "expected_standalone": "Darkside ransomware command and control",
+        "gold_count": 1,
+        "gold_in_first": false,
+        "gold_in_evidence": true,
+        "stop_reason": "max_steps",
+        "actions": [
+          "search_documents",
+          "search_documents",
+          "read_chunk"
+        ]
+      }
+    ]
+  },
+  "probes": {
+    "reload": {
+      "cold_load_s": 3.02,
+      "answer_warm_load_s": 0.03,
+      "decision_load_s": 0.02,
+      "suspected": false
+    },
+    "schema": {
+      "form_requested": "auto",
+      "anyof": {
+        "decisions": 6,
+        "valid": 6,
+        "llm_errors": 2,
+        "errors": [
+          "The model did not answer within 21 s (gave up after 21.3 s; 0 piece(s) received, first after never). Increase llm.max_total_s / llm.timeout_s in config.yaml or ask a shorter question.",
+          "The model did not answer within 15 s (gave up after 15.4 s; 0 piece(s) received, first after never). Increase llm.max_total_s / llm.timeout_s in config.yaml or ask a shorter question."
+        ],
+        "ok": false
+      },
+      "form_used": "flat",
+      "flat": {
+        "decisions": 8,
+        "valid": 8,
+        "llm_errors": 1,
+        "errors": [
+          "The model did not answer within 29 s (gave up after 29.4 s; 0 piece(s) received, first after never). Increase llm.max_total_s / llm.timeout_s in config.yaml or ask a shorter question."
+        ],
+        "ok": false
+      }
+    }
+  }
+}

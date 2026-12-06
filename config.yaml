@@ -58,8 +58,8 @@ answering:
   prompt_version: 1           # 1 = inline [n] citations; 2 = ANSWER:/SOURCES: (answers everything: rejected); 3 = JSON schema (phase 5e: evaluated and rejected, see README)
   max_retries: 1              # repair attempts if the model replies with citation markers only
 agent:
-  max_steps: 3                # model-decided steps per question (the first search is made by the code, no LLM)
-  max_total_s: 60             # wall-clock budget of the decision phase; null = off (the answer call keeps llm.max_total_s)
+  max_steps: 1                # model decisions per question: S1 = ONE (search_documents or finish); the first search is made by the code, no LLM
+  max_total_s: 45             # wall-clock budget of the decision phase; null = off (the answer call keeps llm.max_total_s)
   decision_tokens: 120        # num_predict of the decision calls (one short JSON)
   history_turns: 3            # turns kept in the session memory
   search_k: 5                 # default k of the search_documents tool (1-8)

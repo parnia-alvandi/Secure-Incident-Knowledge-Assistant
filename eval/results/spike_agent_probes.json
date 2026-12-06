@@ -1,0 +1,31 @@
+{
+  "reload": {
+    "cold_load_s": 3.02,
+    "answer_warm_load_s": 0.03,
+    "decision_load_s": 0.02,
+    "suspected": false
+  },
+  "schema": {
+    "form_requested": "auto",
+    "anyof": {
+      "decisions": 6,
+      "valid": 6,
+      "llm_errors": 2,
+      "errors": [
+        "The model did not answer within 21 s (gave up after 21.3 s; 0 piece(s) received, first after never). Increase llm.max_total_s / llm.timeout_s in config.yaml or ask a shorter question.",
+        "The model did not answer within 15 s (gave up after 15.4 s; 0 piece(s) received, first after never). Increase llm.max_total_s / llm.timeout_s in config.yaml or ask a shorter question."
+      ],
+      "ok": false
+    },
+    "form_used": "flat",
+    "flat": {
+      "decisions": 8,
+      "valid": 8,
+      "llm_errors": 1,
+      "errors": [
+        "The model did not answer within 29 s (gave up after 29.4 s; 0 piece(s) received, first after never). Increase llm.max_total_s / llm.timeout_s in config.yaml or ask a shorter question."
+      ],
+      "ok": false
+    }
+  }
+}
