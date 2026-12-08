@@ -1,11 +1,16 @@
-"""Ask the local knowledge base (baseline RAG: retrieve -> evidence gate -> local LLM -> sources).
+"""Ask the local knowledge base (RAG with a bounded ReAct agent: first search -> ONE model decision ->
+evidence gate -> local LLM -> sources).
 
 Examples (PowerShell, project root):
   python scripts/ask.py --question "What are the four phases of incident response?"
-  python scripts/ask.py --question "..." --json          # machine-readable result
+  python scripts/ask.py --question "..." --trace         # also show the Reason -> Act -> Observe cycle
+  python scripts/ask.py --question "..." --json          # machine-readable result (with an "agent" block)
+  python scripts/ask.py --question "..." --no-agent      # the plain RAG pipeline, without the agent
   python scripts/ask.py --question "..." --no-llm        # retrieval only (no Ollama needed)
-  python scripts/ask.py                                  # interactive: empty line or 'exit' quits
-Each answer on CPU takes roughly 30-45 seconds (prefill + generation with the 3B model).
+  python scripts/ask.py                                  # interactive: follow-ups use the conversation memory;
+                                                         # '/reset' clears it; empty line or 'exit' quits
+The agent adds one short model decision per question (about 8-17 s on this CPU); the whole answer takes
+roughly 40-60 seconds. The conversation memory lives in RAM only and is never written to disk.
 """
 from __future__ import annotations
 
@@ -19,6 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from sia.agent.session import AgentSession                                               # noqa: E402
+from sia.agent.trace import format_trace, summary_line, trace_to_dict                    # noqa: E402
 from sia.answering.pipeline import (STATUS_ANSWERED, STATUS_ERROR, STATUS_INSUFFICIENT,  # noqa: E402
                                     STATUS_UNVERIFIED, AnswerResult, RAGPipeline)
 from sia.config import load_settings                                                     # noqa: E402
@@ -66,9 +73,12 @@ def _refs(title: str, refs) -> list[str]:
     return out
 
 
-def format_answer(res: AnswerResult) -> str:
+def format_answer(res: AnswerResult, asked_as: str | None = None) -> str:
     t = res.timings
-    lines = [f"\nQ: {res.question}", f"Status: {STATUS_LABEL.get(res.status, res.status)}"]
+    q_line = f"\nQ: {res.question}"
+    if asked_as and asked_as != res.question:            # a follow-up: show what was actually searched
+        q_line += f"   (searched as: {asked_as})"
+    lines = [q_line, f"Status: {STATUS_LABEL.get(res.status, res.status)}"]
     if res.answer:
         lines.append(f"Answer: {res.answer}")
     if res.reason:
@@ -89,6 +99,8 @@ def format_answer(res: AnswerResult) -> str:
     if t.get("retries"):
         parts.append(f"repair retries {t['retries']}")
     parts.append(f"total {t.get('total_s', 0):.1f}s | best score {t.get('best_score')}")
+    if "agent_decision_s" in t:
+        parts.append(f"with agent {t['total_with_agent_s']:.1f}s (decision phase {t['agent_decision_s']:.1f}s)")
     lines.append("Timing: " + " | ".join(parts))
     return "\n".join(lines)
 
@@ -104,6 +116,9 @@ def main() -> int:
                     help="retrieval mode (default: retrieval.mode from config.yaml)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--no-llm", action="store_true", help="retrieval only; Ollama is not used")
+    ap.add_argument("--no-agent", action="store_true",
+                    help="the plain RAG pipeline: no decision step, no conversation memory")
+    ap.add_argument("--trace", action="store_true", help="show the agent's Reason -> Act -> Observe cycle")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -125,13 +140,26 @@ def main() -> int:
         print(f"(retrieval mode: {stack.mode}; score = {stack.score_unit}; models ready in {load_s:.1f}s)")
 
     pipeline = None
+    session: AgentSession | None = None
     if not args.no_llm:
         llm = OllamaClient.from_settings(s)
         problem = llm.check()
         if problem:
             print(f"ERROR: {problem}\n(use --no-llm for retrieval only)")
             return 3
-        pipeline = RAGPipeline.from_settings(retriever, llm, s)
+        if args.no_agent:
+            pipeline = RAGPipeline.from_settings(retriever, llm, s)
+        else:
+            session = AgentSession.from_settings(s, retriever, stack.chunks_by_id, llm)
+            pipeline = session.pipeline
+            if args.k:
+                try:
+                    session.set_top_k(args.k)
+                except ValueError as exc:
+                    print(f"ERROR: {exc}")
+                    return 2
+    if args.trace and session is None and not args.json:
+        print("(--trace has no effect with --no-agent or --no-llm)")
 
     def handle(question: str) -> None:
         if pipeline is None:
@@ -150,6 +178,19 @@ def main() -> int:
                 print(f"\nQ: {question}   (retrieval {dt * 1000:.0f} ms)")
                 print(format_results(results, s.answering.excerpt_chars))
             return
+        if session is not None:
+            if not args.json:
+                print("\n(agent: first search, one decision, then the answer; about 40-60 seconds on CPU...)")
+            outcome = session.ask(question)
+            if args.json:
+                print(json.dumps({**outcome.result.to_dict(), "agent": trace_to_dict(outcome.run, outcome.asked_as)},
+                                 ensure_ascii=False, indent=2))
+            else:
+                if args.trace:
+                    print("\n" + format_trace(outcome.run))
+                print(format_answer(outcome.result, outcome.asked_as))
+                print(summary_line(outcome.run))
+            return
         if not args.json:
             print("\n(generating on CPU; this takes about 30-45 seconds...)")
         res = pipeline.ask(question)
@@ -159,7 +200,8 @@ def main() -> int:
     if args.question:
         handle(args.question)
         return 0
-    print("Ask a question (empty line or 'exit' to quit).")
+    print("Ask a question (empty line or 'exit' to quit"
+          + ("; '/reset' clears the conversation memory)." if session is not None else ")."))
     while True:
         try:
             q = input("\n> ").strip()
@@ -167,6 +209,12 @@ def main() -> int:
             break
         if not q or q.lower() in {"exit", "quit"}:
             break
+        if q.lower() == "/reset":
+            if session is not None:
+                session.reset()
+            print("(conversation memory cleared)" if session is not None
+                  else "(no conversation memory without the agent)")
+            continue
         handle(q)
     return 0
 
