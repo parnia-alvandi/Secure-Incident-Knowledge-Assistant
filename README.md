@@ -451,7 +451,17 @@ The script records status, answer, sources and whether a cited source is the exp
 in `eval/results/task4_test_set_agent_review.md`; the correctness of each answer text is judged
 by hand in that file. No score is computed by the script beyond these counts.
 
-**Demo** (`docs/DEMO.md`): `.\scripts\run_demo.ps1` records a ReAct cycle with a tool call and an
+Recorded run (agent, default profile; 17 questions, mean 69.6 s per question including the start of a fresh process):
+
+| Group | Result |
+|---|---|
+| 14 answerable | 10 ANSWERED, 2 UNVERIFIED (answer without a valid citation), 2 INSUFFICIENT EVIDENCE |
+| 14 answerable | expected document among the returned sources in 14 of 14 (retrieval check) |
+| 3 unanswerable | 3 INSUFFICIENT EVIDENCE, 0 false answers (including "What is the capital of Australia?": general knowledge is not used as evidence) |
+
+The correctness of each answer text is judged by hand in `eval/results/task4_test_set_agent_review.md`.
+
+**Demo** (`docs/DEMO.md`): `powershell -ExecutionPolicy Bypass -File .\scripts\run_demo.ps1` records a ReAct cycle with a tool call and an
 evidence-based answer, and an unanswerable question, to `docs/demo/`; a scripted interactive
 step shows the session memory and `/reset`.
 
@@ -817,8 +827,8 @@ pytest -q
 
 ## ۱۵. مجموعه‌ی تست و دمو
 
-- **تست:** فایل `eval/task4_test_set.json` شامل ۱۴ سؤال عادی و ۳ سؤال بی‌پاسخ است. اجرا: `python scripts/run_task4_tests.py`. نتیجه در `eval/results/task4_test_set_agent_review.md` ذخیره می‌شود و درستی متن پاسخ‌ها به‌صورت دستی داوری می‌شود.
-- **دمو:** راهنمای کامل در `docs/DEMO.md` است. اجرا: `.\scripts\run_demo.ps1`. این دمو یک فراخوانی ابزار، یک پاسخ مستند و یک سؤال بی‌پاسخ را ضبط می‌کند. مرحله‌ی تعاملی آن حافظه و `/reset` را نشان می‌دهد.
+- **تست:** فایل `eval/task4_test_set.json` شامل ۱۴ سؤال عادی و ۳ سؤال بی‌پاسخ است. اجرا: `python scripts/run_task4_tests.py`. نتیجه در `eval/results/task4_test_set_agent_review.md` ذخیره می‌شود و درستی متن پاسخ‌ها به‌صورت دستی داوری می‌شود. نتیجه‌ی اجرای ثبت‌شده: از ۱۴ سؤال پاسخ‌دار، ۱۰ مورد ANSWERED، ۲ مورد UNVERIFIED و ۲ مورد INSUFFICIENT EVIDENCE بود. سند مورد انتظار در هر ۱۴ مورد میان منابع بازگشتی قرار داشت. هر ۳ سؤال بی‌پاسخ (از جمله «پایتخت استرالیا») به‌درستی INSUFFICIENT EVIDENCE گرفتند. میانگین زمان هر سؤال ۶۹٫۶ ثانیه بود.
+- **دمو:** راهنمای کامل در `docs/DEMO.md` است. اجرا: `powershell -ExecutionPolicy Bypass -File .\scripts\run_demo.ps1`. این دمو یک فراخوانی ابزار، یک پاسخ مستند و یک سؤال بی‌پاسخ را ضبط می‌کند. مرحله‌ی تعاملی آن حافظه و `/reset` را نشان می‌دهد.
 
 ## ۱۶. مرزهای امنیتی
 

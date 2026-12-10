@@ -21,8 +21,10 @@ Run on mains power. On this CPU one question takes about 50 to 60 seconds with t
 ## Steps 1 and 2: recorded automatically
 
 ```powershell
-.\scripts\run_demo.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_demo.ps1
 ```
+
+(Windows blocks unsigned scripts by default; `-ExecutionPolicy Bypass` applies only to this one call.)
 
 1. **Tool call + evidence-based answer.**
    *"Who decides whether an incident is a personal data breach that must be notified, according to
@@ -67,6 +69,20 @@ a standalone query. Turn 1 shows a known weakness (a refusal of an answerable qu
 openly rather than skipping it. A second pair that can be used: *"When was Log4Shell disclosed,
 and which Log4j versions does it affect, according to AA21-356A?"* followed by *"And if we are
 still on Java 7, which version should we move to?"* (6e: Log4j 2.12.3; also answered after reset).
+
+## Recorded run (Task 4)
+
+The transcripts in `docs/demo/` match the expectations above:
+
+- `01_tool_call_evidence_answer.txt`: the model chose `search_documents` with its own query
+  (Reason: check the DPO in the communications plan), then ANSWERED: the Data Protection Officer,
+  cited from *Incident Communications Plan (SYNTHETIC)* with the supporting excerpt. Total 59 s.
+- `02_unanswerable.txt`: the model chose `finish`; status INSUFFICIENT EVIDENCE; the closest
+  passages are shown for transparency and none names a product. Total 45 s.
+- `03_memory_followup.txt`: turn 1 INSUFFICIENT EVIDENCE although the right passage was ranked
+  first (known answer-step weakness); turn 2 searched as `patch for WannaCry exploit NCCIC fact
+  sheet` and ANSWERED MS17-010; after `/reset` the same follow-up retrieved the generic NIST patch
+  guide and was answered INSUFFICIENT EVIDENCE.
 
 ## What to say about limitations (honest framing)
 

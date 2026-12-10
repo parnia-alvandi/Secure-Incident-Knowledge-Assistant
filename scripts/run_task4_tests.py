@@ -4,7 +4,8 @@ Each question is asked in a fresh process:  python scripts/ask.py --question "..
 (so every question starts with an empty session memory, like the evaluation of phase 6e).
 
 The script only RECORDS what the assistant returned. It computes two mechanical checks
-(status, and whether a cited source is the expected document); the correctness of the answer
+(status, and whether the expected document is among the returned sources;
+this includes passages that were retrieved but not cited, so it is a retrieval check, not a citation check); the correctness of the answer
 TEXT is judged by hand in the "your verdict" column. No score is invented.
 
 Usage (from the project root, venv active, Ollama running):
@@ -134,7 +135,7 @@ def write_review(rows: list[dict], path: Path, arm: str) -> None:
         f"# Task 4 test set: review ({arm})", "",
         "Mechanical checks only; the answer text is judged by hand in the last column.", "",
         f"- answerable questions: {len(ans)}; status answered: {len(answered)}; "
-        f"answered AND a cited source is the expected document: "
+        f"answered AND the expected document is among the returned sources (cited or only retrieved): "
         f"{sum(r['cites_gold_doc'] for r in answered)}",
         f"- unanswerable questions: {len(unans)}; refused (insufficient_evidence): "
         f"{sum(r['status'] == 'insufficient_evidence' for r in unans)}; "
@@ -142,7 +143,7 @@ def write_review(rows: list[dict], path: Path, arm: str) -> None:
         f"- run errors: {sum(r['status'] == 'run_error' for r in rows)}",
         f"- wall time per question (incl. model loading of a fresh process): "
         f"mean {sum(r['wall_s'] or 0 for r in rows) / max(len(rows), 1):.1f} s", "",
-        "| id | question | expected | status | answer | first source | cites expected doc | your verdict |",
+        "| id | question | expected | status | answer | first source | expected doc in sources | your verdict |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
@@ -183,7 +184,7 @@ def main() -> int:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         extra = f"  ERROR: {row.get('error')}" if row["status"] == "run_error" else ""
         print(f"[{n}/{len(todo)}] {item['id']:6} {row['status']:22} {row['wall_s']:6.1f}s "
-              f"cites_expected_doc={row['cites_gold_doc']}{extra}")
+              f"expected_doc_in_sources={row['cites_gold_doc']}{extra}")
 
     rows = [done[it["id"]] for it in items if it["id"] in done]
     review = RESULTS / f"task4_test_set_{arm}_review.md"

@@ -2,12 +2,12 @@
 
 Mechanical checks only; the answer text is judged by hand in the last column.
 
-- answerable questions: 14; status answered: 10; answered AND a cited source is the expected document: 10
+- answerable questions: 14; status answered: 10; answered AND the expected document is among the returned sources (cited or only retrieved): 10
 - unanswerable questions: 3; refused (insufficient_evidence): 3; answered anyway: 0
 - run errors: 0
 - wall time per question (incl. model loading of a fresh process): mean 69.6 s
 
-| id | question | expected | status | answer | first source | cites expected doc | your verdict |
+| id | question | expected | status | answer | first source | expected doc in sources | your verdict |
 |---|---|---|---|---|---|---|---|
 | T4-01 | Which kinds of MFA count as phishing-resistant in the CISA phishing guidance? | FIDO or PKI-based MFA. | unverified | [Finding 2.H] | Phishing Guidance: Stopping the Attack Cycle at Phase One (p. 6, section: PROTECTING LOGIN CREDENTIALS) | yes | |
 | T4-02 | Should a victim of Darkside ransomware pay the ransom? | No; CISA and the FBI do not encourage paying a ransom. | insufficient_evidence | Not stated in the document collection (insufficient evidence). | Darkside Ransomware: Best Practices for Preventing Business Disruption from Ransomware Attacks (p. 2, section: TECHNICAL ... | yes | |
