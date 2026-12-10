@@ -1,0 +1,162 @@
+What Is WannaCry/WanaCrypt0r?
+      NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 1  (score 4.452)
+      "... WHAT IS WANNACRY/WANACRYPT0R? WannaCry is ransomware that contains a worm component. It attempts to exploit vulnerabilities in the Windows SMBv1 server to remotely compromise systems, encrypt fles, and spread to other hosts. Systems that have installed the MS17-010 patch are not vulnerable to the exploits used. ..."
+  - What Is WannaCry/WanaCrypt0r?
+      NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 2  (score 1.129)
+      "... • There is currently no method of decrypting encrypted fles without having the private key. If I think a device is vulnerable and would like to report it, who do I contact? • Contact NCCIC ICS to report the issue at ncciccustomerservice@hq.dhs.gov or (877) 776-7585. What else can I do going forward to prevent this kind of attack? ..."
+  - AA21-356A: Mitigating Log4Shell and Other Log4j-Related Vulnerabilities
+      AA21_356A_Joint_CSA_Mitigating_Log4Shell_and_Other_Log4j_Related.pdf | p. 3, section: TECHNICAL DETAILS  (score -1.336)
+
+
+      What does the NCCIC fact sheet say WannaCry attempts to exploit?
+
+(agent: first search, one decision, then the answer; about 40-60 seconds on CPU...)
+
+ReAct trace (the first search is made by the code; then ONE model decision: search or finish)
+ 1. [code ] search_documents {"query": "What does the NCCIC fact sheet say WannaCry attempts to exploit?"}  -> ok  (0.6s)
+      Note   : first search of the question (no LLM)
+      Observe:
+        search_documents: 5 result(s)
+        [1] id=69f9c05937cd-p001-00 | What Is WannaCry/WanaCrypt0r? | p. 1
+            ... WannaCry is ransomware that contains a worm component. It attempts to exploit vulnerabilities in the Windows SMBv1 server to remotely compromise systems ...
+        [2] id=69f9c05937cd-p002-00 | What Is WannaCry/WanaCrypt0r? | p. 2
+            ... • Contact NCCIC ICS to report the issue at ncciccustomerservice@hq.dhs.gov or (877) 776-7585. What else can I do going forward to prevent this kind of a ...
+        [3] id=c6fef5f63789-p003-02 | AA21-356A: Mitigating Log4Shell and Other Log4j-Related Vulnerabilities | p. 3, section: TECHNICAL DETAILS
+            ... According to public reporting, exploitation of Log4Shell began on or around December 1, 2021, and a proof-of-concept exploit is publicly available for t ...
+        [4] id=69f9c05937cd-p002-01 | What Is WannaCry/WanaCrypt0r? | p. 2
+            ... • Additional information about ransomware is available in the following references: o Destructive Malware White Paper o Ransomware o Alert (TA17-132A) o ...
+        [5] id=69f9c05937cd-p001-01 | What Is WannaCry/WanaCrypt0r? | p. 1
+            ... • A cyber security incident can be reported to the NCCIC 24/7/365 at NCCICCustomerService@hq.dhs.gov or (888) 282-0870. • Restore from backups. ...
+ 2. [model] finish {}  -> ok  (17.2s)
+      Reason : The fact sheet mentions WannaCry's exploit method.
+      LLM    : 17.24s, prompt 829 tok, generated 26 tok
+      Observe:
+        (finish chosen)
+Stop: finished (the model judged the passages enough) | decision phase 17.9s | model decisions 1
+Passages given to the answer step:
+  [1] 69f9c05937cd-p001-00 | What Is WannaCry/WanaCrypt0r? | p. 1 (score 4.452)
+  [2] 69f9c05937cd-p002-00 | What Is WannaCry/WanaCrypt0r? | p. 2 (score 1.129)
+  [3] c6fef5f63789-p003-02 | AA21-356A: Mitigating Log4Shell and Other Log4j-Related Vulnerabilities | p. 3, section: TECHNICAL DETAILS (score -1.336)
+  [4] 69f9c05937cd-p002-01 | What Is WannaCry/WanaCrypt0r? | p. 2 (score -3.223)
+  [5] 69f9c05937cd-p001-01 | What Is WannaCry/WanaCrypt0r? | p. 1 (score -3.834)
+
+Q: What does the NCCIC fact sheet say WannaCry attempts to exploit?
+Status: INSUFFICIENT EVIDENCE
+Answer: Not stated in the document collection (insufficient evidence).
+Reason: the model found no answer in the retrieved passages
+Closest passages (not cited, shown for transparency):
+  - What Is WannaCry/WanaCrypt0r?
+      NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 1  (score 4.452)
+      "... WHAT IS WANNACRY/WANACRYPT0R? WannaCry is ransomware that contains a worm component. It attempts to exploit vulnerabilities in the Windows SMBv1 server to remotely compromise systems, encrypt fles, and spread to other hosts. Systems that have installed the MS17-010 patch are not vulnerable to the exploits used. ..."
+  - What Is WannaCry/WanaCrypt0r?
+      NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 2  (score 1.129)
+      "... • There is currently no method of decrypting encrypted fles without having the private key. If I think a device is vulnerable and would like to report it, who do I contact? • Contact NCCIC ICS to report the issue at ncciccustomerservice@hq.dhs.gov or (877) 776-7585. What else can I do going forward to prevent this kind of attack? ..."
+  - AA21-356A: Mitigating Log4Shell and Other Log4j-Related Vulnerabilities
+      AA21_356A_Joint_CSA_Mitigating_Log4Shell_and_Other_Log4j_Related.pdf | p. 3, section: TECHNICAL DETAILS  (score -1.336)
+      "... According to public reporting, exploitation of Log4Shell began on or around December 1, 2021, and a proof-of-concept exploit is publicly available for this vulnerability. The FBI has observed attempted exploitation and widespread scanning of the Log4j vulnerability to gain access to networks to deploy cryptomining and botnet malware. ..."
+Timing: retrieval 0.00s | LLM 31.8s (load 0.0s; prompt 1560 tok @ 920.3 tok/s; generated 7 tok @ 13.0 tok/s) | repair retries 1 | total 31.8s | best score 4.4519 | with agent 49.6s (decision phase 17.9s)
+Agent: finished (the model judged the passages enough) | decision phase 17.9s | model decisions 1 | passages given to the answer 5
+
+
+Which patch protects systems against that?
+
+(agent: first search, one decision, then the answer; about 40-60 seconds on CPU...)
+
+ReAct trace (the first search is made by the code; then ONE model decision: search or finish)
+ 1. [model] search_documents {"query": "patch for WannaCry exploit NCCIC fact sheet"}  -> ok  (5.8s)
+      Reason : Need to find patch for WannaCry exploit.
+      LLM    : 5.07s, prompt 355 tok, generated 43 tok
+      Observe:
+        search_documents: 5 result(s)
+        [1] id=69f9c05937cd-p002-00 | What Is WannaCry/WanaCrypt0r? | p. 2
+            ... • Keep systems up to date and patch as soon as possible. o The CVEs for the vulnerabilities associated with WannaCry exploits are as follows: CVE-2017-0 ...
+        [2] id=69f9c05937cd-p001-00 | What Is WannaCry/WanaCrypt0r? | p. 1
+            National Cybersecurity and Communications Integration Center WHAT IS WANNACRY/WANACRYPT0R? WannaCry is ransomware that contains a worm component. ...
+        [3] id=69f9c05937cd-p001-01 | What Is WannaCry/WanaCrypt0r? | p. 1
+            ... • A cyber security incident can be reported to the NCCIC 24/7/365 at NCCICCustomerService@hq.dhs.gov or (888) 282-0870. • Restore from backups. ...
+        [4] id=c6fef5f63789-p008-01 | AA21-356A: Mitigating Log4Shell and Other Log4j-Related Vulnerabilities | p. 8, section: MITIGATIONS
+            ... A. Remain alert to changes from vendors for the software on the asset, and immediately apply updates to assets when notified by a vendor that their prod ...
+        [5] id=69f9c05937cd-p002-01 | What Is WannaCry/WanaCrypt0r? | p. 2
+            ... • Additional information about ransomware is available in the following references: o Destructive Malware White Paper o Ransomware o Alert (TA17-132A) o ...
+Stop: decision step used | decision phase 5.8s | model decisions 1
+Passages given to the answer step:
+  [1] 69f9c05937cd-p002-00 | What Is WannaCry/WanaCrypt0r? | p. 2 (score 3.560)
+  [2] 69f9c05937cd-p001-00 | What Is WannaCry/WanaCrypt0r? | p. 1 (score 3.004)
+  [3] 69f9c05937cd-p001-01 | What Is WannaCry/WanaCrypt0r? | p. 1 (score -1.140)
+  [4] c6fef5f63789-p008-01 | AA21-356A: Mitigating Log4Shell and Other Log4j-Related Vulnerabilities | p. 8, section: MITIGATIONS (score -2.139)
+  [5] 69f9c05937cd-p002-01 | What Is WannaCry/WanaCrypt0r? | p. 2 (score -3.490)
+
+Q: Which patch protects systems against that?   (searched as: patch for WannaCry exploit NCCIC fact sheet)
+Status: ANSWERED
+Answer: [1] Patches to address the vulnerabilities identified in Microsoft Security Bulletin MS17-010 are available for all versions of Windows from XP onward.
+Sources (cited):
+  [1] What Is WannaCry/WanaCrypt0r?
+      NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 2  (score 3.560)
+      "... • Keep systems up to date and patch as soon as possible. o The CVEs for the vulnerabilities associated with WannaCry exploits are as follows: CVE-2017-0143; CVE-2017-0144; CVE-2017-0145; CVE-2017-0146; CVE-2017-0147; and CVE-2017-0148 • Segregate networks based on functionality and the need to access resources. ..."
+Also retrieved, not cited by the answer:
+  [2] What Is WannaCry/WanaCrypt0r? | NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 1  (score 3.004)
+  [3] What Is WannaCry/WanaCrypt0r? | NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 1  (score -1.140)
+  [4] AA21-356A: Mitigating Log4Shell and Other Log4j-Related Vulnerabilitie | AA21_356A_Joint_CSA_Mitigating_Log4Shell_and_Other_Log4j_Related.pdf | p. 8, section: MITIGATIONS  (score -2.139)
+  [5] What Is WannaCry/WanaCrypt0r? | NCCIC ICS_FactSheet_WannaCry_Ransomware_S508C.pdf | p. 2  (score -3.490)
+Timing: retrieval 0.00s | LLM 33.0s (load 0.0s; prompt 1598 tok @ 985.8 tok/s; generated 33 tok @ 12.3 tok/s) | repair retries 1 | total 33.0s | best score 3.5596 | with agent 38.8s (decision phase 5.8s)
+Agent: searched once more with the model's own query | decision phase 5.8s | model decisions 1 | passages given to the answer 5
+
+
+Which patch protects systems against that?
+
+(agent: first search, one decision, then the answer; about 40-60 seconds on CPU...)
+
+ReAct trace (the first search is made by the code; then ONE model decision: search or finish)
+ 1. [code ] search_documents {"query": "Which patch protects systems against that?"}  -> ok  (0.6s)
+      Note   : first search of the question (no LLM)
+      Observe:
+        search_documents: 5 result(s)
+        [1] id=351f4a828d6c-p006-00 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 6, section: Patent Disclosure Notice
+            ... Software maintenance includes patching, which is the act of applying a change to installed software – such as firmware, operating systems, or applicatio ...
+        [2] id=351f4a828d6c-p013-02 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 13, section: 2.3.2 Deploy the Patch
+            Installing a patch may cause side effects to occur, like inadvertently altering existing security configuration settings or adding new settings, and these s ...
+        [3] id=351f4a828d6c-p020-01 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 20, section: 3.4 Assign Each Asset to a ...
+            • Smartphones for the mobile workforce o Software to patch: Operating systems and mobile apps o Outage restrictions: Tolerant to downtime o Existing mitigat ...
+        [4] id=ba52fe15e4bb-p002-03 | Darkside Ransomware: Best Practices for Preventing Business Disruption from Ransomware Attacks | p. 2, section: MITIGATIONS
+            ... Prevent users from accessing malicious websites by implementing URL blocklists and/or allowlists. • Update software, including operating systems, applic ...
+        [5] id=351f4a828d6c-p008-01 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 8, section: 1.1 Purpose and Scope
+            However, NIST Special Publication (SP) 1800-31 [1] provides information on using technologies to implement information technology (IT) patch management poli ...
+ 2. [model] search_documents {"query": "Which specific patch protects systems against that?"}  -> ok  (13.6s)
+      Reason : The question is about a specific patch, but no document mentions it.
+      LLM    : 12.73s, prompt 802 tok, generated 43 tok
+      Observe:
+        search_documents: 5 result(s)
+        [1] id=351f4a828d6c-p006-01 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 6, section: Executive Summary
+            ... Leadership and business/mission owners should reconsider the priority of enterprise patch management in light of today’s risks. ...
+        [2] id=351f4a828d6c-p006-00 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 6, section: Patent Disclosure Notice
+            ... Software maintenance includes patching, which is the act of applying a change to installed software – such as firmware, operating systems, or applicatio ...
+        [3] id=351f4a828d6c-p013-02 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 13, section: 2.3.2 Deploy the Patch
+            Installing a patch may cause side effects to occur, like inadvertently altering existing security configuration settings or adding new settings, and these s ...
+        [4] id=351f4a828d6c-p020-01 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 20, section: 3.4 Assign Each Asset to a ...
+            • Smartphones for the mobile workforce o Software to patch: Operating systems and mobile apps o Outage restrictions: Tolerant to downtime o Existing mitigat ...
+        [5] id=351f4a828d6c-p008-01 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 8, section: 1.1 Purpose and Scope
+            However, NIST Special Publication (SP) 1800-31 [1] provides information on using technologies to implement information technology (IT) patch management poli ...
+Stop: decision step used | decision phase 14.2s | model decisions 1
+Passages given to the answer step:
+  [1] 351f4a828d6c-p006-00 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 6, section: Patent Disclosure Notice (score -0.574)
+  [2] 351f4a828d6c-p006-01 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 6, section: Executive Summary (score -0.400)
+  [3] 351f4a828d6c-p013-02 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 13, section: 2.3.2 Deploy the Patch (score -1.131)
+  [4] 351f4a828d6c-p020-01 | Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology | p. 20, section: 3.4 Assign Each Asset to a Maintenance Group (score -1.461)
+  [5] ba52fe15e4bb-p002-03 | Darkside Ransomware: Best Practices for Preventing Business Disruption from Ransomware Attacks | p. 2, section: MITIGATIONS (score -1.735)
+
+Q: Which patch protects systems against that?
+Status: INSUFFICIENT EVIDENCE
+Answer: Not stated in the document collection (insufficient evidence).
+Reason: the model found no answer in the retrieved passages
+Closest passages (not cited, shown for transparency):
+  - Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology
+      NIST.SP.800-40r4.pdf | p. 6, section: Patent Disclosure Notice  (score -0.574)
+      "... Software maintenance includes patching, which is the act of applying a change to installed software – such as firmware, operating systems, or applications – that corrects security or functionality problems or adds new capabilities. ..."
+  - Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology
+      NIST.SP.800-40r4.pdf | p. 6, section: Executive Summary  (score -0.400)
+      "... Leadership and business/mission owners should reconsider the priority of enterprise patch management in light of today’s risks. Patching should be considered a standard cost of doing business and should be rigorously followed and tracked. ..."
+  - Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology
+      NIST.SP.800-40r4.pdf | p. 13, section: 2.3.2 Deploy the Patch  (score -1.131)
+      "Installing a patch may cause side effects to occur, like inadvertently altering existing security configuration settings or adding new settings, and these side effects can inadvertently create a new security problem while fixing the original one. ..."
+Timing: retrieval 0.00s | LLM 27.6s (load 0.0s; prompt 1320 tok @ 51.1 tok/s; generated 7 tok @ 11.6 tok/s) | total 27.6s | best score -0.5738 | with agent 41.8s (decision phase 14.2s)
+Agent: searched once more with the model's own query | decision phase 14.2s | model decisions 1 | passages given to the answer 5
