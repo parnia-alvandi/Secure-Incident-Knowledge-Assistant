@@ -1,0 +1,51 @@
+﻿QUESTION: Which commercial EDR product does the NSA recommend for detecting web shells?
+COMMAND:  python scripts\ask.py --question "..." --trace
+
+(retrieval mode: hybrid_rerank; score = cross-encoder score; models ready in 8.9s)
+
+(agent: first search, one decision, then the answer; about 40-60 seconds on CPU...)
+
+ReAct trace (the first search is made by the code; then ONE model decision: search or finish)
+ 1. [code ] search_documents {"query": "Which commercial EDR product does the NSA recommend for detecting web shells?"}  -> ok  (0.7s)
+      Note   : first search of the question (no LLM)
+      Observe:
+        search_documents: 5 result(s)
+        [1] id=64eb2ceb63bc-p002-03 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information
+            ... Endpoint Detection and Response (EDR) Capabilities Some EDR and enhanced host logging solutions may be able to detect web shells based on system call or ...
+        [2] id=64eb2ceb63bc-p002-01 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information
+            Signature-Based Detection From the host perspective, signature-based detection is unreliable because web shells may be obfuscated and are easy to modify. .. ...
+        [3] id=64eb2ceb63bc-p001-02 | Detect and Prevent Web Shell Malware | p. 1, section: Cybersecurity Information
+            ... The best method of detecting these web shells is to compare a verified benign version of the web application (i.e., a “known-good”) against the producti ...
+        [4] id=64eb2ceb63bc-p002-02 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information
+            Appendix D provides a collection of signatures to detect network communication from common, unmodified or slightly modified web shells sometimes deployed by ...
+        [5] id=64eb2ceb63bc-p002-04 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information
+            For instance, it is uncommon for most benign web servers to launch the ipconfig utility, but this is a common reconnaissance technique enabled by web shells ...
+ 2. [model] finish {}  -> ok  (11.9s)
+      Reason : The question is about NSA recommendations for detecting web shells, but the documents do not provide this specific information.
+      LLM    : 11.93s, prompt 710 tok, generated 36 tok
+      Observe:
+        (finish chosen)
+Stop: finished (the model judged the passages enough) | decision phase 12.6s | model decisions 1
+Passages given to the answer step:
+  [1] 64eb2ceb63bc-p002-03 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information (score 4.265)
+  [2] 64eb2ceb63bc-p002-01 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information (score 2.382)
+  [3] 64eb2ceb63bc-p001-02 | Detect and Prevent Web Shell Malware | p. 1, section: Cybersecurity Information (score 1.681)
+  [4] 64eb2ceb63bc-p002-02 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information (score 1.500)
+  [5] 64eb2ceb63bc-p002-04 | Detect and Prevent Web Shell Malware | p. 2, section: Cybersecurity Information (score 1.084)
+
+Q: Which commercial EDR product does the NSA recommend for detecting web shells?
+Status: INSUFFICIENT EVIDENCE
+Answer: Not stated in the document collection (insufficient evidence).
+Reason: the model found no answer in the retrieved passages
+Closest passages (not cited, shown for transparency):
+  - Detect and Prevent Web Shell Malware
+      CSI-DETECT-AND-PREVENT-WEB-SHELL-MALWARE-20200422.PDF.pdf | p. 2, section: Cybersecurity Information  (score 4.265)
+      "... Endpoint Detection and Response (EDR) Capabilities Some EDR and enhanced host logging solutions may be able to detect web shells based on system call or process lineage abnormalities. These security products monitor each process on the endpoint including invoked system calls. ..."
+  - Detect and Prevent Web Shell Malware
+      CSI-DETECT-AND-PREVENT-WEB-SHELL-MALWARE-20200422.PDF.pdf | p. 2, section: Cybersecurity Information  (score 2.382)
+      "Signature-Based Detection From the host perspective, signature-based detection is unreliable because web shells may be obfuscated and are easy to modify. However, some cyber actors use popular web shells (e.g., China Chopper, WSO, C99, B374K, R57) with minimal modification. In these cases, fingerprint or expression-based detection may be possible. ..."
+  - Detect and Prevent Web Shell Malware
+      CSI-DETECT-AND-PREVENT-WEB-SHELL-MALWARE-20200422.PDF.pdf | p. 1, section: Cybersecurity Information  (score 1.681)
+      "... The best method of detecting these web shells is to compare a verified benign version of the web application (i.e., a “known-good”) against the production version. Discrepancies should be manually reviewed for authenticity. ..."
+Timing: retrieval 0.00s | LLM 32.4s (load 0.0s; prompt 1481 tok @ 48.1 tok/s; generated 7 tok @ 11.3 tok/s) | total 32.4s | best score 4.2652 | with agent 45.0s (decision phase 12.6s)
+Agent: finished (the model judged the passages enough) | decision phase 12.6s | model decisions 1 | passages given to the answer 5

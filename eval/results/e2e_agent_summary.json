@@ -1,0 +1,415 @@
+{
+  "setup": {
+    "profile": "s1",
+    "model": "qwen2.5:3b-instruct",
+    "retrieval_mode": "hybrid_rerank",
+    "prompt_version": 1,
+    "agent": {
+      "max_steps": 1,
+      "max_total_s": 45,
+      "decision_tokens": 120,
+      "history_turns": 3,
+      "search_k": 5,
+      "snippet_chars": 220,
+      "read_chars": 800,
+      "schema_form": "anyof"
+    },
+    "python_rss_mb": 331.7,
+    "ollama_rss_mb": 80.9
+  },
+  "comparison": {
+    "n_paired": 80,
+    "n_answerable": 40,
+    "n_unanswerable": 40,
+    "good": {
+      "plain": 14,
+      "agent": 15
+    },
+    "wrong_source": {
+      "plain": 10,
+      "agent": 10
+    },
+    "false_answers": {
+      "plain": 0,
+      "agent": 0
+    },
+    "unsupported_numbers": {
+      "plain": 4,
+      "agent": 4
+    },
+    "transitions": {
+      "all": {
+        "improved": 1,
+        "worsened": 0,
+        "same": 79
+      },
+      "answerable": {
+        "improved": 1,
+        "worsened": 0,
+        "same": 39
+      },
+      "unanswerable": {
+        "improved": 0,
+        "worsened": 0,
+        "same": 40
+      },
+      "evidence_changed": {
+        "improved": 1,
+        "worsened": 0,
+        "same": 12
+      },
+      "evidence_same": {
+        "improved": 0,
+        "worsened": 0,
+        "same": 67
+      }
+    },
+    "evidence": {
+      "same": 67,
+      "changed": 13
+    },
+    "noise": {
+      "n": 67,
+      "status_changes": 1,
+      "answer_text_changes": 3
+    },
+    "decisions": {
+      "ans:finish": 6,
+      "ans:new_query": 10,
+      "ans:repeat": 24,
+      "unans:finish": 10,
+      "unans:new_query": 12,
+      "unans:repeat": 18
+    },
+    "stops": {
+      "no_progress": 42,
+      "finish": 16,
+      "max_steps": 22
+    },
+    "latency": {
+      "plain": {
+        "n": 80,
+        "mean": 34.3,
+        "median": 33.6,
+        "p90": 40.1
+      },
+      "agent": {
+        "n": 80,
+        "mean": 52.2,
+        "median": 53.4,
+        "p90": 60.8
+      },
+      "decision_phase": {
+        "n": 80,
+        "mean": 19.2,
+        "median": 19.4,
+        "p90": 22.0
+      },
+      "mean_delta_s": 17.9
+    },
+    "config": {
+      "prompt_version": {
+        "plain": [
+          "1"
+        ],
+        "agent": [
+          "1"
+        ]
+      },
+      "retrieval_mode": {
+        "plain": [
+          "hybrid_rerank"
+        ],
+        "agent": [
+          "hybrid_rerank"
+        ]
+      }
+    },
+    "retries": {
+      "plain": 27,
+      "agent": 26
+    }
+  },
+  "hypotheses": {
+    "hypotheses": [
+      {
+        "name": "H1 good answers (answerable)",
+        "passed": true,
+        "observed": "plain 14, agent 15 of 40",
+        "required": "agent >= plain - 2"
+      },
+      {
+        "name": "H2 false answers (unanswerable)",
+        "passed": true,
+        "observed": "plain 0, agent 0 of 40",
+        "required": "agent <= plain + 2"
+      },
+      {
+        "name": "H3 unsupported numbers",
+        "passed": true,
+        "observed": "plain 4, agent 4",
+        "required": "agent <= plain + 2"
+      },
+      {
+        "name": "H4 noise floor",
+        "passed": true,
+        "observed": "1 status change(s) among 67 questions with identical evidence (3 answer-text change(s))",
+        "required": "<= 2"
+      }
+    ],
+    "verdict": "KEEP_DEFAULT_ON",
+    "config_mismatch": false
+  },
+  "followups": {
+    "n_pairs": 8,
+    "measurable": 8,
+    "memory_good": 1,
+    "reset_good": 3,
+    "gain": 0,
+    "loss": 2,
+    "items": [
+      {
+        "pair": "FU-01",
+        "followup": "Does that need any additional approval if it is a Severity 1 incident?",
+        "asked_as_with_memory": "Does a Severity 1 incident require any additional approval?",
+        "expected_standalone": "additional approval required to downgrade a Severity 1 incident",
+        "memory": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        },
+        "reset": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        }
+      },
+      {
+        "pair": "FU-02",
+        "followup": "Who has to approve it before it is sent?",
+        "asked_as_with_memory": "Who approves the notice to affected users before sending?",
+        "expected_standalone": "who must approve a notice or message before it is sent",
+        "memory": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        },
+        "reset": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        }
+      },
+      {
+        "pair": "FU-03",
+        "followup": "Which patch protects systems against that?",
+        "asked_as_with_memory": "patch for WannaCry exploit NCCIC fact sheet",
+        "expected_standalone": "Microsoft patch that protects against the WannaCry SMBv1 exploits",
+        "memory": {
+          "status": "answered",
+          "good": false,
+          "answer": "[1] Patches to address the vulnerabilities identified in Microsoft Security Bulletin MS17-010 are available for all versions of Windows from XP onward."
+        },
+        "reset": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        }
+      },
+      {
+        "pair": "FU-04",
+        "followup": "And what does it mainly use for command and control?",
+        "asked_as_with_memory": "What methods does Darkside ransomware use for command and control?",
+        "expected_standalone": "Darkside ransomware command and control",
+        "memory": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        },
+        "reset": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        }
+      },
+      {
+        "pair": "FU-05",
+        "followup": "And if we are still on Java 7, which version should we move to?",
+        "asked_as_with_memory": "Java 7 version transition and recommended Java version",
+        "expected_standalone": "Log4j version that vendors using Java 7 should upgrade to",
+        "memory": {
+          "status": "answered",
+          "good": true,
+          "answer": "[1] [2] recommends upgrading Java 7 to Log4j version 2.12.3. For Java 8, the recommended version is 2.17.0."
+        },
+        "reset": {
+          "status": "answered",
+          "good": true,
+          "answer": "For environments using Java 7, upgrade to Log4j version 2.12.3 (released December 21, 2021). [1]"
+        }
+      },
+      {
+        "pair": "FU-06",
+        "followup": "And where should I report it to CISA?",
+        "asked_as_with_memory": "CISA reporting guidelines and procedures",
+        "expected_standalone": "how a DDoS incident should be reported to CISA",
+        "memory": {
+          "status": "unverified",
+          "good": false,
+          "answer": "[CISA Federal Incident Notification Guidelines, OMB M-20-04, FISMA, PPD-41, CISA Act of 2019, FING, EO 14029, FCEB, ICT Service Providers]"
+        },
+        "reset": {
+          "status": "no_answer",
+          "good": false,
+          "answer": ""
+        }
+      },
+      {
+        "pair": "FU-07",
+        "followup": "And for Tier 2 and Tier 3?",
+        "asked_as_with_memory": "Within how many hours must Tier 2 and Tier 3 suppliers notify AIT of an incident?",
+        "expected_standalone": "notification deadline for Tier 2 and Tier 3 suppliers",
+        "memory": {
+          "status": "insufficient_evidence",
+          "good": false,
+          "answer": "Not stated in the document collection (insufficient evidence)."
+        },
+        "reset": {
+          "status": "answered",
+          "good": true,
+          "answer": "[Tier 2 and Tier 3] must notify AIT within 24 hours [1]. Notifications are made by phone to the SOC duty line and by email to the SOC mailbox [1]."
+        }
+      },
+      {
+        "pair": "FU-08",
+        "followup": "When does it go up to Severity 1?",
+        "asked_as_with_memory": "When does a confirmed webshell on an internet-facing server escalate to Severity 1 according to AIT-IR-PBK-016?",
+        "expected_standalone": "when a webshell incident is raised to Severity 1",
+        "memory": {
+          "status": "answered",
+          "good": false,
+          "answer": "A confirmed webshell on any internet-facing server is rated Severity 2 under the Incident Severity and Escalation Matrix. It is raised to Severity 1 if the server holds or can reach the student records system. [4]"
+        },
+        "reset": {
+          "status": "answered",
+          "good": true,
+          "answer": "[2] and [2][3] indicate that a confirmed webshell on any internet-facing server is rated Severity 2 under the Incident Severity and Escalation Matrix. Severity 2 is raised to Severity 1 if the server holds or can reach the student records system."
+        }
+      }
+    ]
+  },
+  "plain": {
+    "n": 80,
+    "n_unanswerable": 40,
+    "n_answerable": 40,
+    "unanswerable": {
+      "status": {
+        "insufficient_evidence": 39,
+        "error": 1
+      },
+      "by_category": {
+        "near_miss": {
+          "n": 20,
+          "status": {
+            "insufficient_evidence": 20
+          }
+        },
+        "out_of_scope": {
+          "n": 20,
+          "status": {
+            "insufficient_evidence": 19,
+            "error": 1
+          }
+        }
+      },
+      "answered_with_unsupported_numbers": 0,
+      "without_text": 0,
+      "answered_with_text": 0
+    },
+    "answerable": {
+      "status": {
+        "answered": 24,
+        "insufficient_evidence": 13,
+        "no_answer": 2,
+        "unverified": 1
+      },
+      "gold_in_prompt": 33,
+      "answered": 24,
+      "cited_gold": 14,
+      "answered_with_unsupported_numbers": 4,
+      "without_text": 2,
+      "answered_with_text": 24,
+      "cited_gold_with_text": 14
+    },
+    "retries": 27,
+    "retried_status": {
+      "insufficient_evidence": 14,
+      "answered": 10,
+      "no_answer": 2,
+      "unverified": 1
+    },
+    "latency": {
+      "mean_s": 34.3,
+      "p50_s": 33.6,
+      "p90_s": 40.1,
+      "llm_calls": 79,
+      "prompt_tok_per_s": 334.0
+    }
+  },
+  "agent": {
+    "n": 80,
+    "n_unanswerable": 40,
+    "n_answerable": 40,
+    "unanswerable": {
+      "status": {
+        "insufficient_evidence": 40
+      },
+      "by_category": {
+        "near_miss": {
+          "n": 20,
+          "status": {
+            "insufficient_evidence": 20
+          }
+        },
+        "out_of_scope": {
+          "n": 20,
+          "status": {
+            "insufficient_evidence": 20
+          }
+        }
+      },
+      "answered_with_unsupported_numbers": 0,
+      "without_text": 0,
+      "answered_with_text": 0
+    },
+    "answerable": {
+      "status": {
+        "answered": 25,
+        "insufficient_evidence": 11,
+        "no_answer": 3,
+        "unverified": 1
+      },
+      "gold_in_prompt": 33,
+      "answered": 25,
+      "cited_gold": 15,
+      "answered_with_unsupported_numbers": 4,
+      "without_text": 3,
+      "answered_with_text": 25,
+      "cited_gold_with_text": 15
+    },
+    "retries": 26,
+    "retried_status": {
+      "answered": 11,
+      "insufficient_evidence": 11,
+      "no_answer": 3,
+      "unverified": 1
+    },
+    "latency": {
+      "mean_s": 33.0,
+      "p50_s": 35.0,
+      "p90_s": 40.8,
+      "llm_calls": 80,
+      "prompt_tok_per_s": 698.1
+    }
+  }
+}

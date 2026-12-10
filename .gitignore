@@ -1,13 +1,22 @@
-venv/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+venv/
+.venv/
 .pytest_cache/
+
+# Local data, indexes, models and logs (not for the public repository)
+vector_db/
 logs/
+models/
+*.log
+
+# Secrets
 .env
-.idea/
+*.key
+
+# OS / editor
+.DS_Store
+Thumbs.db
 .vscode/
-*.egg-info/
-data/docs/*.pdf
-data/chroma/
-benchmark_out.txt
-vector_db*/
+.idea/

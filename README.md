@@ -24,8 +24,10 @@ The project also implements an Advanced Retrieval pipeline that combines keyword
 - Local answer generation using Ollama.
 - Source references and supporting excerpts in generated answers.
 - Explicit handling of insufficient evidence.
-- Retrieval evaluation and comparison tools.
-- Automated tests using pytest.
+- A bounded ReAct agent (Reason → Act → Observe) with explicitly defined read-only tools.
+- Session memory for follow-up questions (`/reset` clears it).
+- Retrieval evaluation and comparison tools, and an end-to-end agent evaluation.
+- Automated tests using pytest (507 tests).
 
 ## 3. Technology Stack
 
@@ -283,6 +285,17 @@ python scripts/ask.py --question "Your question here" --no-llm
 python scripts/ask.py --question "Your question here" --json
 ```
 
+### Agent Options
+
+The ReAct agent is on by default (`ask.py` → agent → hybrid_rerank retrieval → answer).
+
+```powershell
+python scripts/ask.py --question "Your question here" --trace     # show the Reason → Act → Observe cycle
+python scripts/ask.py --question "Your question here" --no-agent  # plain pipeline, no agent decision
+```
+
+In interactive mode the session keeps the last 3 turns for follow-up questions; type `/reset` to clear the memory.
+
 ## 10. Testing
 
 Run the complete test suite:
@@ -300,6 +313,8 @@ The assistant uses the following response statuses:
 - **ANSWERED:** The answer is supported by retrieved evidence and contains valid citations.
 - **INSUFFICIENT EVIDENCE:** The available documents do not contain sufficient evidence to answer the question.
 - **UNVERIFIED:** The generated answer does not contain a valid citation.
+- **NO ANSWER:** The model produced no usable answer text; nothing is presented as an answer.
+- **ERROR:** The run failed, for example because the LLM time budget (`llm.max_total_s`) was exceeded.
 
 ## 12. Limitations and Notes
 
@@ -309,6 +324,147 @@ The assistant uses the following response statuses:
 - Scanned PDFs without an extractable text layer are not supported.
 - Cross-Encoder re-ranking runs on CPU.
 - The system relies on the contents and quality of the indexed documents.
+- The agent is bounded to one model decision per question; `read_chunk` and `get_source_info` are implemented but not offered to the model in the default profile (section 13).
+- With a 3B model on CPU, one question takes about 50 s with the agent and about 35 s without it.
+- The model sometimes refuses an answerable question even when the right passage was retrieved (answer quality, not retrieval, is the main bottleneck).
+- Prompt-injection defenses beyond the closed action schema are not evaluated yet.
+
+## 13. ReAct Agent, Tools and Memory
+
+The assistant runs one integrated flow: **Baseline RAG + Advanced Retrieval + ReAct agent**.
+
+```text
+user question ─► session memory (last 3 turns)
+              ─► first search_documents call (made by the code with the user's question)
+              ─► Reason + Act: ONE model decision, a JSON object constrained by a schema:
+                   {"thought": ..., "action": "search_documents", "query": ...}   or   {"thought": ..., "action": "finish"}
+              ─► Observe: the tool result is shown to the model / added to the evidence
+              ─► answer step (phase-5 RAG prompt, inline [n] citations, citation check)
+              ─► answer + sources (title, location, excerpt)
+```
+
+**Bounds.** `agent.max_steps: 1` (one model decision per question), `agent.max_total_s: 45`
+(wall-clock budget of the decision phase), `agent.decision_tokens: 120`. The loop also stops
+when a search brings no new chunks (`no_progress`). The answer call keeps its own budget
+(`llm.max_total_s`).
+
+**Tools** (all read-only, defined in `src/sia/agent/`):
+
+| Tool | Purpose | Offered to the model in the default profile |
+|---|---|---|
+| `search_documents(query, k)` | hybrid search + re-ranking over the indexed chunks; returns ids, titles, locations, snippets | yes |
+| `read_chunk(chunk_id)` | document retrieval: the full text of one chunk (capped at `agent.read_chars`) | no (see below) |
+| `get_source_info` | source metadata: title, file name, pages, chunk count | no (see below) |
+
+`read_chunk` and `get_source_info` are implemented and covered by tests but are not in the
+model's action menu of the default profile S1. In the phase 6 spikes, offering them did not
+improve the evidence and a larger menu made the 3B model produce fewer valid decisions on this
+CPU, so the measured default keeps the menu at `search_documents` / `finish`.
+
+**Memory.** `SessionMemory` keeps the last `agent.history_turns` (3) question/answer pairs of
+the current session in RAM only; nothing is written to disk. It is used by the decision step,
+for example to rewrite "Which patch protects systems against that?" into a standalone query.
+`/reset` clears it.
+
+**Untrusted content.** Retrieved text is treated as data for the answer, and the agent's action must match a closed JSON schema. A dedicated prompt-injection evaluation is not part of the current results (see limitations).
+
+## 14. Architecture and Workflow Diagrams
+
+### Architecture
+
+```mermaid
+flowchart LR
+    subgraph Offline["Indexing (offline, once)"]
+        D["data/docs<br/>PDF, DOCX, TXT"] --> I["Ingestion<br/>pypdf, python-docx"]
+        I --> C["Chunking<br/>256 tokens, 40 overlap"]
+        C --> E["Embeddings<br/>bge-small-en-v1.5 (CPU)"]
+        E --> V[("ChromaDB<br/>vector index")]
+        C --> J[("chunks.jsonl<br/>text + metadata")]
+    end
+    subgraph Online["Question answering (local)"]
+        U["User<br/>scripts/ask.py"] --> M["Session memory<br/>last 3 turns"]
+        M --> A["ReAct agent<br/>bounded, read-only tools"]
+        A --> R["Hybrid retrieval<br/>BM25 + vector + RRF"]
+        R --> X["Cross-encoder re-ranking<br/>ms-marco-MiniLM-L-6-v2"]
+        X --> A
+        A --> G["Answer step<br/>qwen2.5:3b-instruct via Ollama"]
+        G --> O["Answer + sources<br/>title, location, excerpt<br/>or INSUFFICIENT EVIDENCE"]
+    end
+    V --> R
+    J --> R
+```
+
+### Workflow of one question
+
+```mermaid
+flowchart TD
+    Q["Question"] --> S1["search_documents(question)<br/>made by the code"]
+    S1 --> D{"Model decision (Reason + Act)<br/>JSON schema, 1 step"}
+    D -- "search_documents(new query)" --> S2["Run tool (Act)"]
+    S2 --> OB["Observe: new chunks?"]
+    OB -- "no new chunks" --> NP["stop: no_progress"]
+    OB -- "new chunks" --> EV["merge evidence"]
+    D -- "finish" --> EV
+    D -- "repeats the question" --> NP
+    NP --> EV
+    EV --> ANS["Answer step with [n] citations"]
+    ANS --> CHK{"Model answer and<br/>citation check"}
+    CHK -- "yes" --> OK["ANSWERED + sources and excerpts"]
+    CHK -- "model reports missing evidence" --> IE["INSUFFICIENT EVIDENCE"]
+    CHK -- "no valid citation" --> UV["UNVERIFIED"]
+```
+
+## 15. Evaluation Results (measured)
+
+End-to-end comparison of the plain pipeline and the agent on the same 80 questions
+(40 answerable, 40 unanswerable), criteria fixed before the run (phase 6e, `qwen2.5:3b-instruct`,
+`hybrid_rerank`, Intel i7-1355U, CPU only):
+
+| Metric | Plain pipeline | Agent (default) |
+|---|---|---|
+| Good answers (answerable, gold source cited) | 14 / 40 | 15 / 40 |
+| False answers to unanswerable questions | 0 / 40 | 0 / 40 |
+| Answers with unsupported numbers | 4 | 4 |
+| Mean time per question | 34.3 s | 52.2 s |
+| Python process RSS | | about 330 MB |
+
+Decision rule result: **KEEP_DEFAULT_ON** (the agent is not worse than the plain pipeline within
+the fixed tolerance). Honest reading: the agent did not find evidence that the plain pipeline
+missed (the gold passage was in the prompt in 33/40 questions in both arms); its value is the
+ReAct cycle and the memory-based rewriting of follow-up questions. The main remaining weakness is
+the answer step: the 3B model sometimes refuses although the right passage was retrieved.
+
+Files: `eval/results/e2e_agent_summary.json`, `eval/results/e2e_agent_review.md`.
+Retrieval-only results (Hit@k, MRR on 350 questions): `docs/retrieval_comparison.md`.
+
+## 16. Test Set and Demo
+
+**Test set** (`eval/task4_test_set.json`): 14 ordinary questions over 14 documents plus 3
+unanswerable questions, fixed before any run. Run it (about 20 minutes on CPU):
+
+```powershell
+python scripts/run_task4_tests.py              # agent (default)
+python scripts/run_task4_tests.py --no-agent   # plain pipeline, optional comparison
+```
+
+The script records status, answer, sources and whether a cited source is the expected document
+in `eval/results/task4_test_set_agent_review.md`; the correctness of each answer text is judged
+by hand in that file. No score is computed by the script beyond these counts.
+
+**Demo** (`docs/DEMO.md`): `.\scripts\run_demo.ps1` records a ReAct cycle with a tool call and an
+evidence-based answer, and an unanswerable question, to `docs/demo/`; a scripted interactive
+step shows the session memory and `/reset`.
+
+## 17. Security Boundaries
+
+- The agent can only call the read-only tools listed in section 13; the action is validated
+  against a closed JSON schema (unknown actions are rejected).
+- No shell, no Python execution, no file writing, no network access by the agent; a test checks
+  that the agent modules import none of `os`, `subprocess`, `socket` and use no `open` or `eval`.
+- The only network connection at run time is to the local Ollama server (`localhost`).
+- Out of scope by design: network scanning, probing, exploitation, credential testing.
+- Session memory lives in RAM only and is cleared with `/reset` or when the program exits.
+
 
 ---
 
@@ -606,6 +762,8 @@ python scripts/ask.py --question "سؤال موردنظر" --no-llm
 python scripts/ask.py --question "سؤال موردنظر" --json
 ```
 
+عامل ReAct به‌صورت پیش‌فرض فعال است. برای نمایش چرخه از `--trace` و برای اجرای خط لوله‌ی ساده از `--no-agent` استفاده کنید. در حالت تعاملی، دستور `/reset` حافظه‌ی جلسه را پاک می‌کند.
+
 ## ۱۰. اجرای تست‌ها
 
 برای اجرای مجموعه تست‌های پروژه:
@@ -621,6 +779,8 @@ pytest -q
 - **ANSWERED:** پاسخ بر اساس شواهد بازیابی‌شده تولید شده و دارای ارجاع معتبر است.
 - **INSUFFICIENT EVIDENCE:** اسناد موجود شواهد کافی برای پاسخ‌گویی ندارند.
 - **UNVERIFIED:** پاسخ تولیدشده فاقد ارجاع معتبر است.
+- **NO ANSWER:** مدل متن پاسخ قابل استفاده‌ای تولید نکرد.
+- **ERROR:** اجرا شکست خورد، مثلاً بودجه‌ی زمانی مدل (`llm.max_total_s`) تمام شد.
 
 ## ۱۲. محدودیت‌ها و توضیحات
 
@@ -630,3 +790,39 @@ pytest -q
 - فایل‌های PDF اسکن‌شده که متن قابل استخراج ندارند، پشتیبانی نمی‌شوند.
 - Cross-Encoder Re-ranking با استفاده از CPU اجرا می‌شود.
 - کیفیت پاسخ‌ها به محتوا و کیفیت اسناد ایندکس‌شده وابسته است.
+- عامل در هر سؤال فقط یک تصمیم می‌گیرد و ابزارهای `read_chunk` و `get_source_info` در پروفایل پیش‌فرض در اختیار مدل نیستند.
+- مدل 3B گاهی با وجود بازیابی بخش درست، از پاسخ امتناع می‌کند.
+- دفاع در برابر prompt injection، فراتر از schema بسته‌ی اکشن‌ها، هنوز ارزیابی نشده است.
+
+## ۱۳. عامل ReAct، ابزارها و حافظه
+
+دستیار یک جریان یکپارچه دارد: **Baseline RAG + Advanced Retrieval + ReAct Agent**. نمودارها و جزئیات کامل در بخش‌های ۱۳ و ۱۴ نسخه انگلیسی آمده است.
+
+- **چرخه:** اول کد با خود سؤال `search_documents` را صدا می‌زند. سپس مدل **یک** تصمیم می‌گیرد (Reason + Act) که یک JSON محدود به schema است: جستجوی تازه با query خودش، یا `finish`. نتیجه‌ی ابزار مشاهده می‌شود (Observe) و پاسخ با ارجاع `[n]` ساخته می‌شود.
+- **محدودیت‌ها:** `agent.max_steps: 1`، بودجه‌ی زمانی ۴۵ ثانیه برای فاز تصمیم، و توقف خودکار وقتی جستجو chunk تازه‌ای نیاورد (`no_progress`).
+- **ابزارها (همه read-only):** `search_documents` (جستجو)، `read_chunk` (بازیابی متن کامل یک بخش از سند) و `get_source_info` (متادیتای منبع). در پروفایل پیش‌فرض فقط `search_documents` و `finish` در منوی مدل هستند. دو ابزار دیگر پیاده‌سازی و تست شده‌اند، ولی در آزمایش‌های فاز ۶ عرضه‌ی آن‌ها شواهد را بهتر نکرد و منوی بزرگ‌تر تصمیم‌های معتبر مدل 3B را کم کرد.
+- **حافظه:** سه نوبت آخر جلسه فقط در RAM نگه داشته می‌شود و برای بازنویسی سؤال‌های پیگیری به کار می‌رود. دستور `/reset` آن را پاک می‌کند.
+
+## ۱۴. نتایج ارزیابی (اندازه‌گیری‌شده)
+
+مقایسه‌ی سرتاسری روی ۸۰ سؤال (۴۰ پاسخ‌دار و ۴۰ بی‌پاسخ)، با معیارهایی که پیش از اجرا ثابت شدند:
+
+| معیار | خط لوله‌ی ساده | عامل (پیش‌فرض) |
+|---|---|---|
+| پاسخ خوب (سؤال پاسخ‌دار، با ارجاع به منبع درست) | 14 از 40 | 15 از 40 |
+| پاسخ نادرست به سؤال بی‌پاسخ | 0 از 40 | 0 از 40 |
+| میانگین زمان هر سؤال | 34.3 ثانیه | 52.2 ثانیه |
+
+نتیجه: **KEEP_DEFAULT_ON**. عامل در محدوده‌ی تحمل از پیش تعیین‌شده بدتر از خط لوله‌ی ساده نیست، ولی شاهدی هم پیدا نکرد که خط لوله‌ی ساده از دست داده باشد. ضعف اصلی در مرحله‌ی پاسخ است: مدل 3B گاهی با وجود بازیابی بخش درست، از پاسخ امتناع می‌کند.
+
+## ۱۵. مجموعه‌ی تست و دمو
+
+- **تست:** فایل `eval/task4_test_set.json` شامل ۱۴ سؤال عادی و ۳ سؤال بی‌پاسخ است. اجرا: `python scripts/run_task4_tests.py`. نتیجه در `eval/results/task4_test_set_agent_review.md` ذخیره می‌شود و درستی متن پاسخ‌ها به‌صورت دستی داوری می‌شود.
+- **دمو:** راهنمای کامل در `docs/DEMO.md` است. اجرا: `.\scripts\run_demo.ps1`. این دمو یک فراخوانی ابزار، یک پاسخ مستند و یک سؤال بی‌پاسخ را ضبط می‌کند. مرحله‌ی تعاملی آن حافظه و `/reset` را نشان می‌دهد.
+
+## ۱۶. مرزهای امنیتی
+
+- عامل فقط ابزارهای read-only بالا را صدا می‌زند و اکشن آن با یک JSON schema بسته اعتبارسنجی می‌شود.
+- عامل هیچ دسترسی به shell، اجرای Python، نوشتن فایل یا شبکه ندارد. یک تست بررسی می‌کند که ماژول‌های عامل `os`، `subprocess` و `socket` را import نکنند و از `open` یا `eval` استفاده نکنند.
+- تنها اتصال شبکه در زمان اجرا، سرور محلی Ollama است.
+- اسکن شبکه، probing، exploitation و تست credential عمداً خارج از دامنه‌ی پروژه هستند.

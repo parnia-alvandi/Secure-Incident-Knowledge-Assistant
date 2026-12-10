@@ -1,0 +1,13 @@
+{
+  "note": "Follow-up scenarios for the phase 6e evaluation (scripts/eval_agent_e2e.py). FU-01..04 are the pairs of the spike (their results were seen before); FU-05..08 are NEW, drafted from documents that no earlier pair used, and none of their question ids was used by the e2e set (seed 42) or by the three spike rounds. For every pair the first question and the gold evidence of the follow-up come from eval/questions by id; the follow-up is deliberately elliptical. expected_standalone is only a reference for the human reviewer.",
+  "pairs": [
+    {"id": "FU-01", "first": "SYN11-04", "followup": "Does that need any additional approval if it is a Severity 1 incident?", "gold_from": "SYN11-05", "expected_standalone": "additional approval required to downgrade a Severity 1 incident"},
+    {"id": "FU-02", "first": "SYN12-03", "followup": "Who has to approve it before it is sent?", "gold_from": "SYN12-06", "expected_standalone": "who must approve a notice or message before it is sent"},
+    {"id": "FU-03", "first": "WCY-01", "followup": "Which patch protects systems against that?", "gold_from": "WCY-02", "expected_standalone": "Microsoft patch that protects against the WannaCry SMBv1 exploits"},
+    {"id": "FU-04", "first": "DKS-04", "followup": "And what does it mainly use for command and control?", "gold_from": "DKS-06", "expected_standalone": "Darkside ransomware command and control"},
+    {"id": "FU-05", "first": "L4S-01", "followup": "And if we are still on Java 7, which version should we move to?", "gold_from": "L4S-07", "expected_standalone": "Log4j version that vendors using Java 7 should upgrade to"},
+    {"id": "FU-06", "first": "DDO-01", "followup": "And where should I report it to CISA?", "gold_from": "DDO-05", "expected_standalone": "how a DDoS incident should be reported to CISA"},
+    {"id": "FU-07", "first": "SYN19-01", "followup": "And for Tier 2 and Tier 3?", "gold_from": "SYN19-02", "expected_standalone": "notification deadline for Tier 2 and Tier 3 suppliers"},
+    {"id": "FU-08", "first": "SYN16-02", "followup": "When does it go up to Severity 1?", "gold_from": "SYN16-03", "expected_standalone": "when a webshell incident is raised to Severity 1"}
+  ]
+}
